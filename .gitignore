@@ -1,0 +1,10 @@
+bin/
+obj/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.user
+.vs/
+.idea/
+TestResults/
+artifacts/

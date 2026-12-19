@@ -1,0 +1,87 @@
+using System.Text.Json;
+using ProjectLadder.Core;
+
+namespace ProjectLadder.Data;
+
+/// <summary>应用服务：本地任务管理全部用例的入口。阶段 1 的 CLI 与后续 UI/API 共用这一层。</summary>
+public sealed class LadderApp : IDisposable
+{
+    public LadderApp(string databasePath, IClock? clock = null)
+    {
+        Clock = clock ?? new SystemClock();
+        Database = new LadderDatabase(databasePath);
+        Repository = new SqliteTaskRepository(Database, Clock);
+        Tasks = new TaskService(Repository, Clock);
+        Backups = new BackupService(Database, Repository, Clock);
+    }
+
+    public string DatabasePath => Database.DatabasePath;
+    public IClock Clock { get; }
+    public LadderDatabase Database { get; }
+    public SqliteTaskRepository Repository { get; }
+    public TaskService Tasks { get; }
+    public BackupService Backups { get; }
+
+    public Group AddGroup(string name, string? color = null)
+    {
+        var group = new Group { Name = name.Trim(), Color = color, CreatedAt = Clock.UtcNow, UpdatedAt = Clock.UtcNow };
+        var errors = TaskValidator.Validate(group);
+        if (errors.Count > 0)
+        {
+            throw new ValidationException(errors);
+        }
+
+        group.Version = Repository.CurrentVersion() + 1;
+        Repository.InsertGroup(group);
+        Repository.AppendChange("group", group.Id, "create", null, group.Version);
+        return group;
+    }
+
+    public Group RenameGroup(string id, string name)
+    {
+        var group = Repository.GetGroup(id) ?? throw new ValidationException(new[] { $"分组不存在：{id}。" });
+        group.Name = name.Trim();
+        group.UpdatedAt = Clock.UtcNow;
+        var errors = TaskValidator.Validate(group);
+        if (errors.Count > 0)
+        {
+            throw new ValidationException(errors);
+        }
+
+        group.Version = Repository.CurrentVersion() + 1;
+        Repository.UpdateGroup(group);
+        Repository.AppendChange("group", group.Id, "update", null, group.Version);
+        return group;
+    }
+
+    /// <summary>删除分组；该分组下的任务变为“无分组”，任务本身不删除。</summary>
+    public bool DeleteGroup(string id)
+    {
+        var version = Repository.CurrentVersion() + 1;
+        var deleted = Repository.DeleteGroup(id);
+        if (deleted)
+        {
+            Repository.AppendChange("group", id, "delete", null, version);
+        }
+
+        return deleted;
+    }
+
+    /// <summary>把到期/开始时间对齐为全天任务（按任务时区当天 00:00）。</summary>
+    public static void ApplyAllDay(TaskItem task, DateOnly localDate)
+    {
+        task.IsAllDay = true;
+        task.DueAt = TimeUtil.FromLocalDate(localDate, TimeSpan.Zero, task.TimeZoneId);
+    }
+
+    public void Dispose() => Database.Dispose();
+
+    /// <summary>构造一个默认测试用内存时钟，便于脚本演示。</summary>
+    public static FixedClock At(DateTimeOffset utcNow) => new(utcNow);
+}
+
+public sealed class FixedClock : IClock
+{
+    public FixedClock(DateTimeOffset now) => UtcNow = now;
+    public DateTimeOffset UtcNow { get; set; }
+}
