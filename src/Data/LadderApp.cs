@@ -1,12 +1,20 @@
-using System.Text.Json;
 using ProjectLadder.Core;
+using ProjectLadder.Core.Platform;
 
 namespace ProjectLadder.Data;
 
-/// <summary>应用服务：本地任务管理全部用例的入口。阶段 1 的 CLI 与后续 UI/API 共用这一层。</summary>
+/// <summary>
+/// 应用服务：本地任务管理全部用例的唯一入口。阶段 1 的 CLI 与后续 UI/API 共用这一层。
+/// 组装规则：UI/平台层创建 <see cref="LadderApp"/> 时注入平台能力实现（提醒调度、通知）；
+/// 业务与数据层不直接依赖任何平台 API，插件化时以本类为能力注册表。
+/// </summary>
 public sealed class LadderApp : IDisposable
 {
-    public LadderApp(string databasePath, IClock? clock = null)
+    public LadderApp(
+        string databasePath,
+        IClock? clock = null,
+        IReminderScheduler? reminderScheduler = null,
+        INotifier? notifier = null)
     {
         Clock = clock ?? new SystemClock();
         Database = new LadderDatabase(databasePath);
@@ -14,6 +22,8 @@ public sealed class LadderApp : IDisposable
         Tasks = new TaskService(Repository, Clock);
         Backups = new ImportExportService(Database, Repository, Clock);
         DbBackup = new DbBackupService(Database, Clock);
+        Reminders = reminderScheduler ?? new NullReminderScheduler();
+        Notifier = notifier ?? new NullNotifier();
     }
 
     public string DatabasePath => Database.DatabasePath;
@@ -27,6 +37,12 @@ public sealed class LadderApp : IDisposable
 
     /// <summary>SQLite 数据库文件级备份与恢复。</summary>
     public DbBackupService DbBackup { get; }
+
+    /// <summary>平台提醒调度（Android/Windows 各自实现；未注入时为空实现）。</summary>
+    public IReminderScheduler Reminders { get; }
+
+    /// <summary>平台通知呈现（未注入时为空实现）。</summary>
+    public INotifier Notifier { get; }
 
     public Group AddGroup(string name, string? color = null)
     {
