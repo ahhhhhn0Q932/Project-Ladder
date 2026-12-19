@@ -12,7 +12,8 @@ public sealed class LadderApp : IDisposable
         Database = new LadderDatabase(databasePath);
         Repository = new SqliteTaskRepository(Database, Clock);
         Tasks = new TaskService(Repository, Clock);
-        Backups = new BackupService(Database, Repository, Clock);
+        Backups = new ImportExportService(Database, Repository, Clock);
+        DbBackup = new DbBackupService(Database, Clock);
     }
 
     public string DatabasePath => Database.DatabasePath;
@@ -20,7 +21,12 @@ public sealed class LadderApp : IDisposable
     public LadderDatabase Database { get; }
     public SqliteTaskRepository Repository { get; }
     public TaskService Tasks { get; }
-    public BackupService Backups { get; }
+
+    /// <summary>JSON 导入导出（预检、合并/覆盖导入）。</summary>
+    public ImportExportService Backups { get; }
+
+    /// <summary>SQLite 数据库文件级备份与恢复。</summary>
+    public DbBackupService DbBackup { get; }
 
     public Group AddGroup(string name, string? color = null)
     {

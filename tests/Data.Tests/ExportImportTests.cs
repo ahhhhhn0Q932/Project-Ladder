@@ -34,7 +34,7 @@ public class ExportImportTests
         tmp.App.Backups.ExportJson(path);
 
         // 清空（replace 导入会先备份）
-        var data = BackupService.ParseJson(File.ReadAllText(path));
+        var data = JsonTransfer.Parse(File.ReadAllText(path));
         var result = tmp.App.Backups.Import(data, ImportMode.Replace, Path.Combine(tmp.Directory, "backups"));
         Assert.NotNull(result.BackupPath);
         Assert.True(File.Exists(result.BackupPath));
@@ -147,13 +147,13 @@ public class ExportImportTests
         using var tmp = new TempDb();
         tmp.App.Tasks.Add(Make("备份前"));
         var backup = Path.Combine(tmp.Directory, "backup.sqlite");
-        tmp.App.Backups.BackupDatabase(backup);
+        tmp.App.DbBackup.BackupDatabase(backup);
         tmp.App.Tasks.Add(Make("备份后新增"));
         Assert.Equal(2, tmp.App.Tasks.List().Count);
 
-        BackupService.ValidateSqliteBackup(backup);
+        DbBackupService.ValidateSqliteBackup(backup);
         var safety = Path.Combine(tmp.Directory, "safety.sqlite");
-        tmp.App.Backups.RestoreDatabase(backup, safety);
+        tmp.App.DbBackup.RestoreDatabase(backup, safety);
         Assert.True(File.Exists(safety));
 
         tmp.Reopen();
@@ -168,7 +168,7 @@ public class ExportImportTests
         tmp.App.Tasks.Add(Make("不能丢"));
         var corrupt = Path.Combine(tmp.Directory, "corrupt.sqlite");
         File.WriteAllText(corrupt, "not a sqlite database");
-        Assert.ThrowsAny<Exception>(() => tmp.App.Backups.RestoreDatabase(corrupt));
+        Assert.ThrowsAny<Exception>(() => tmp.App.DbBackup.RestoreDatabase(corrupt));
         Assert.Single(tmp.App.Tasks.List());
     }
 
@@ -185,15 +185,15 @@ public class ExportImportTests
             cmd.ExecuteNonQuery();
         }
 
-        var ex = Assert.Throws<ValidationException>(() => tmp.App.Backups.RestoreDatabase(foreign));
+        var ex = Assert.Throws<ValidationException>(() => tmp.App.DbBackup.RestoreDatabase(foreign));
         Assert.Contains("版本", ex.Message);
     }
 
     [Fact]
     public void ParseJson_Invalid_ThrowsValidation()
     {
-        Assert.Throws<ValidationException>(() => BackupService.ParseJson("{not json"));
-        Assert.Throws<ValidationException>(() => BackupService.ParseJson("null"));
+        Assert.Throws<ValidationException>(() => JsonTransfer.Parse("{not json"));
+        Assert.Throws<ValidationException>(() => JsonTransfer.Parse("null"));
     }
 
     [Fact]

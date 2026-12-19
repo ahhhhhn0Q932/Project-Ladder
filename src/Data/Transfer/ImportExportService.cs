@@ -1,73 +1,25 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
 using ProjectLadder.Core;
 
 namespace ProjectLadder.Data;
 
-/// <summary>可读 JSON 导出格式（版本 1）。</summary>
-public sealed class LadderExport
+/// <summary>JSON 导入导出：导出、预检、执行导入。SQLite 文件级备份见 <see cref="DbBackupService"/>。</summary>
+public sealed class ImportExportService
 {
-    public int FormatVersion { get; set; } = 1;
-    public string AppVersion { get; set; } = "0.1.0";
-    public DateTimeOffset ExportedAt { get; set; } = DateTimeOffset.UtcNow;
-    public List<Group> Groups { get; set; } = new();
-    public List<TaskItem> Tasks { get; set; } = new();
-}
-
-public enum ImportMode
-{
-    /// <summary>清空本地数据后导入（会先自动备份本地数据库）。</summary>
-    Replace = 0,
-
-    /// <summary>按 ID 合并：同一 ID 以 updatedAt 较新者为准，较旧的忽略。</summary>
-    Merge = 1,
-}
-
-public sealed class ImportPreflight
-{
-    public int GroupCount { get; set; }
-    public int TaskCount { get; set; }
-    public List<string> Errors { get; set; } = new();
-
-    /// <summary>合并模式下会被修改/新增的数量。</summary>
-    public int NewCount { get; set; }
-
-    /// <summary>合并模式下本地较新、会被保留的数量。</summary>
-    public int KeptLocalCount { get; set; }
-
-    public bool IsValid => Errors.Count == 0;
-}
-
-public sealed class ImportResult
-{
-    public int GroupsImported { get; set; }
-    public int TasksImported { get; set; }
-    public int TasksSkipped { get; set; }
-    public string? BackupPath { get; set; }
-}
-
-/// <summary>导入导出与数据库备份服务。</summary>
-public sealed class BackupService
-{
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        Converters = { new JsonStringEnumConverter() },
-        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    };
-
     private readonly LadderDatabase _db;
     private readonly ITaskRepository _repo;
-    private readonly Core.IClock _clock;
+    private readonly IClock _clock;
+    private readonly DbBackupService _dbBackup;
 
-    public BackupService(LadderDatabase db, ITaskRepository repo, Core.IClock? clock = null)
+    public ImportExportService(LadderDatabase db, ITaskRepository repo, IClock? clock = null, DbBackupService? dbBackup = null)
     {
         _db = db;
         _repo = repo;
         _clock = clock ?? new SystemClock();
+        _dbBackup = dbBackup ?? new DbBackupService(db, _clock);
     }
 
+    /// <summary>收集全部任务与分组，生成可读导出对象。</summary>
     public LadderExport Export()
     {
         var all = _repo.ListTasks(new TaskQuery { Status = null });
@@ -79,9 +31,10 @@ public sealed class BackupService
         };
     }
 
+    /// <summary>导出为 JSON 文件（自动建目录）。</summary>
     public void ExportJson(string path)
     {
-        var json = JsonSerializer.Serialize(Export(), JsonOptions);
+        var json = JsonTransfer.Serialize(Export());
         var dir = Path.GetDirectoryName(Path.GetFullPath(path));
         if (!string.IsNullOrEmpty(dir))
         {
@@ -91,104 +44,7 @@ public sealed class BackupService
         File.WriteAllText(path, json);
     }
 
-    /// <summary>完整 SQLite 备份（一致性快照，不直接复制正在写入的库文件）。</summary>
-    public void BackupDatabase(string destinationPath)
-    {
-        var full = Path.GetFullPath(destinationPath);
-        var dir = Path.GetDirectoryName(full);
-        if (!string.IsNullOrEmpty(dir))
-        {
-            Directory.CreateDirectory(dir);
-        }
-
-        using var source = _db.Open();
-        using var destination = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = full,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-            Pooling = false,
-        }.ToString());
-        destination.Open();
-        source.BackupDatabase(destination);
-    }
-
-    /// <summary>恢复数据库备份：先校验文件是完整的 Ladder 库，再原子替换当前库。</summary>
-    public void RestoreDatabase(string backupPath, string? safetyBackupPath = null)
-    {
-        if (!File.Exists(backupPath))
-        {
-            throw new ValidationException(new[] { $"备份文件不存在：{backupPath}。" });
-        }
-
-        ValidateSqliteBackup(backupPath);
-        if (safetyBackupPath is not null)
-        {
-            BackupDatabase(safetyBackupPath);
-        }
-
-        SqliteConnection.ClearAllPools();
-        foreach (var suffix in new[] { "-wal", "-shm" })
-        {
-            var side = _db.DatabasePath + suffix;
-            if (File.Exists(side))
-            {
-                File.Delete(side);
-            }
-        }
-
-        File.Copy(backupPath, _db.DatabasePath, overwrite: true);
-    }
-
-    public static void ValidateSqliteBackup(string path)
-    {
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = path,
-            Mode = SqliteOpenMode.ReadOnly,
-            Pooling = false,
-        }.ToString());
-        connection.Open();
-        using var check = connection.CreateCommand();
-        check.CommandText = "PRAGMA integrity_check;";
-        var result = check.ExecuteScalar()?.ToString();
-        if (!string.Equals(result, "ok", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ValidationException(new[] { "备份文件损坏或不是有效的 SQLite 数据库。" });
-        }
-
-        var version = LadderDatabase.CurrentSchemaVersion(connection);
-        if (version < 1)
-        {
-            throw new ValidationException(new[] { "备份文件不是 Project-Ladder 的数据库（缺少版本标记）。" });
-        }
-
-        if (version > LadderDatabase.MigrationScripts.Count)
-        {
-            throw new ValidationException(new[] { $"备份文件版本 {version} 高于当前程序支持的版本，请先升级程序。" });
-        }
-    }
-
-    public static LadderExport ParseJson(string json)
-    {
-        LadderExport? data;
-        try
-        {
-            data = JsonSerializer.Deserialize<LadderExport>(json, JsonOptions);
-        }
-        catch (JsonException ex)
-        {
-            throw new ValidationException(new[] { $"导入文件不是有效的 JSON：{ex.Message}" });
-        }
-
-        if (data is null)
-        {
-            throw new ValidationException(new[] { "导入文件内容为空。" });
-        }
-
-        return data;
-    }
-
-    /// <summary>导入预检：只校验不写库，供界面“先预检并提示覆盖/合并方式”。</summary>
+/// <summary>导入预检：只校验不写库，供界面“先预检并提示覆盖/合并方式”。</summary>
     public ImportPreflight Preflight(LadderExport data, ImportMode mode)
     {
         var result = new ImportPreflight();
@@ -344,7 +200,7 @@ public sealed class BackupService
             var dir = Path.GetFullPath(backupDir);
             Directory.CreateDirectory(dir);
             result.BackupPath = Path.Combine(dir, $"pre-import-{_clock.UtcNow:yyyyMMdd-HHmmss}.sqlite");
-            BackupDatabase(result.BackupPath);
+            _dbBackup.BackupDatabase(result.BackupPath);
         }
 
         using var connection = _db.Open();
@@ -352,7 +208,7 @@ public sealed class BackupService
 
         if (mode == ImportMode.Replace)
         {
-            Exec(connection, tx, "DELETE FROM reminders; DELETE FROM task_occurrences; DELETE FROM tasks; DELETE FROM groups;");
+            ExecReplaceAll(connection, tx);
         }
 
         var localGroups = _repo.ListGroups().ToDictionary(g => g.Id);
@@ -471,11 +327,12 @@ public sealed class BackupService
         return result;
     }
 
-    private static void Exec(SqliteConnection connection, SqliteTransaction tx, string sql)
+    /// <summary>覆盖导入前清空业务表（不动 schema 与 sync_meta）。</summary>
+    private static void ExecReplaceAll(SqliteConnection connection, SqliteTransaction tx)
     {
         using var cmd = connection.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = sql;
+        cmd.CommandText = "DELETE FROM reminders; DELETE FROM task_occurrences; DELETE FROM tasks; DELETE FROM groups;";
         cmd.ExecuteNonQuery();
     }
 
