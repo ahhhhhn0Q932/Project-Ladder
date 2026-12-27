@@ -18,12 +18,15 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - name: Restore tests
+        shell: bash
         run: |
           dotnet restore tests/Core.Tests
           dotnet restore tests/Data.Tests
       - name: Test Core.Tests
+        shell: bash
         run: dotnet test tests/Core.Tests --configuration Release --no-restore
       - name: Test Data.Tests
+        shell: bash
         run: dotnet test tests/Data.Tests --configuration Release --no-restore
 
   build-android:
@@ -37,32 +40,38 @@ jobs:
         with:
           distribution: microsoft
           java-version: '17.0.13+11'
-      - name: Install MAUI Android workload
-        run: |
-          dotnet workload install maui-android 2>&1 | tee /tmp/android-build.log
-          dotnet workload install android 2>&1 | tee -a /tmp/android-build.log
-      - name: Ensure Android platform installed via sdkmanager
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          ls "$ANDROID_HOME/platforms" || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" 2>&1 | tail -20 >> /tmp/android-build.log || true
       - name: Build Android APK (Release)
-        run: dotnet publish src/App -f:net8.0-android -c Release -p:AndroidPackageFormat=apk -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME_17_X64" -p:EnableWindowsTargeting=true 2>&1 | tee -a /tmp/android-build.log
+        shell: bash
+        run: |
+          mkdir -p /tmp/ladder-logs
+          {
+            echo "=== which dotnet ==="
+            which dotnet
+            dotnet --info
+            echo "=== workload install maui-android ==="
+            dotnet workload install maui-android || true
+            echo "=== workload list ==="
+            dotnet workload list || true
+            echo "=== dotnet publish ==="
+            dotnet publish src/App -f:net8.0-android -c Release -p:AndroidPackageFormat=apk -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME_17_X64" -p:EnableWindowsTargeting=true
+          } > /tmp/ladder-logs/android.log 2>&1
       - name: Upload APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: project-ladder-android-apk
           path: src/App/bin/Release/net8.0-android/publish/*.apk
       - name: Publish error log on failure
         if: failure()
+        shell: bash
         run: |
-          { echo "== errors =="; grep -iE "error " /tmp/android-build.log | head -40 || true; echo "== tail =="; tail -25 /tmp/android-build.log || true; } > /tmp/android-error.txt
+          tail -n 120 /tmp/ladder-logs/android.log > /tmp/android-error.txt || echo "no log" > /tmp/android-error.txt
           mkdir -p /tmp/log-repo && cd /tmp/log-repo
           git init
           git checkout --orphan ci-logs
           cp /tmp/android-error.txt android-error.txt
           git add android-error.txt
-          git -c user.name="ci" -c user.email="ci@local" commit -m "android build errors"
+          git -c user.name="ci" -c user.email="ci@local" commit -m "android build log"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-logs
 
   build-windows:
@@ -72,12 +81,21 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-      - name: Install MAUI Windows workload
-        run: dotnet workload install maui-windows 2>&1 | tee /tmp/win-build.log
       - name: Publish unpackaged Windows x64 app
         shell: bash
-        run: dotnet publish src/App -f:net8.0-windows10.0.19041.0 -c Release -r win-x64 --self-contained true -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -o publish/win-x64 2>&1 | tee -a /tmp/win-build.log
+        run: |
+          mkdir -p /tmp/ladder-logs
+          {
+            echo "=== which dotnet ==="
+            which dotnet
+            dotnet --info
+            echo "=== workload install maui-windows ==="
+            dotnet workload install maui-windows || true
+            echo "=== dotnet publish ==="
+            dotnet publish src/App -f:net8.0-windows10.0.19041.0 -c Release -r win-x64 --self-contained true -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -o publish/win-x64
+          } > /tmp/ladder-logs/win.log 2>&1
       - name: Upload Windows build
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: project-ladder-windows-x64
@@ -86,11 +104,11 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          { echo "== errors =="; grep -iE "error" /tmp/win-build.log | head -40 || true; echo "== tail =="; tail -25 /tmp/win-build.log || true; } > /tmp/windows-error.txt
+          tail -n 120 /tmp/ladder-logs/win.log > /tmp/windows-error.txt || echo "no log" > /tmp/windows-error.txt
           mkdir -p /tmp/log-repo-win && cd /tmp/log-repo-win
           git init
           git checkout --orphan ci-logs-win
           cp /tmp/windows-error.txt windows-error.txt
           git add windows-error.txt
-          git -c user.name="ci" -c user.email="ci@local" commit -m "windows build errors"
+          git -c user.name="ci" -c user.email="ci@local" commit -m "windows build log"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-logs-win
