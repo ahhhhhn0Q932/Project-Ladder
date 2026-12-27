@@ -1,0 +1,9 @@
+<Linker>
+  <Assembly FullName="Microsoft.Data.Sqlite" Preserve="all" />
+  <Assembly FullName="SQLitePCLRaw.batteries_v2" Preserve="all" />
+  <Assembly FullName="SQLitePCLRaw.core" Preserve="all" />
+  <Assembly FullName="SQLitePCLRaw.provider.e_sqlite3" Preserve="all" />
+  <Assembly FullName="ProjectLadder.Core" Preserve="all" />
+  <Assembly FullName="ProjectLadder.Data" Preserve="all" />
+  <Assembly FullName="System.Text.Json" Preserve="all" />
+</Linker>
