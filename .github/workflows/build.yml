@@ -61,6 +61,30 @@ jobs:
         with:
           name: project-ladder-android-apk
           path: src/App/bin/Release/net8.0-android/publish/*.apk
+      - name: Push APK and base payload to apk-dist branch (fast git fetch for phone)
+        if: success()
+        shell: bash
+        run: |
+          APK_FILE="$(find src/App/bin/Release/net8.0-android -name '*-Signed.apk' | head -1)"
+          if [ -z "$APK_FILE" ]; then APK_FILE="$(find src/App/bin/Release/net8.0-android -name '*.apk' | grep -v unsigned | head -1)"; fi
+          echo "Selected APK: $APK_FILE"
+          mkdir -p /tmp/apk-dist
+          cp "$APK_FILE" /tmp/apk-dist/Project-Ladder.apk
+          # 同时导出 APK 内未压缩的程序集目录结构，方便手机本地增量替换 Core/Data 后重打包
+          mkdir -p /tmp/apk-dist/unpacked
+          python3 - <<'PYEOF'
+          import zipfile, os
+          z = zipfile.ZipFile('/tmp/apk-dist/Project-Ladder.apk')
+          z.extractall('/tmp/apk-dist/unpacked')
+          print('unpacked entries:', len(z.namelist()))
+          PYEOF
+          printf '{\n  "commit": "%s",\n  "builtAt": "%s"\n}\n' "$GITHUB_SHA" "$(date -u +%FT%TZ)" > /tmp/apk-dist/dist-info.json
+          cd /tmp/apk-dist
+          git init
+          git checkout --orphan apk-dist
+          git add Project-Ladder.apk dist-info.json
+          git -c user.name="ci" -c user.email="ci@local" commit -m "APK build from ${GITHUB_SHA::8}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" apk-dist
       - name: Publish error log on failure
         if: failure()
         shell: bash
