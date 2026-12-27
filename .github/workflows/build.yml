@@ -31,6 +31,9 @@ jobs:
 
   build-android:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -85,13 +88,19 @@ jobs:
           git add Project-Ladder.apk dist-info.json
           git -c user.name="ci" -c user.email="ci@local" commit -m "APK build from ${GITHUB_SHA::8}"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" apk-dist
+      - name: NuGet OIDC login (Trusted Publishing, keyless)
+        if: success()
+        uses: NuGet/login@v1
+        id: nuget-login
+        with:
+          user: ahhhhhhn
       - name: Publish APK as NuGet package (fast CDN for throttled networks)
         if: success()
         shell: bash
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
-          if [ -z "$NUGET_API_KEY" ]; then echo "NUGET_API_KEY not set; skip nuget publish"; exit 0; fi
+          if [ -z "$NUGET_API_KEY" ]; then echo "no nuget token; skip"; exit 0; fi
           APK_FILE="$(find src/App/bin/Release/net8.0-android -name '*-Signed.apk' | head -1)"
           [ -z "$APK_FILE" ] && APK_FILE="$(find src/App/bin/Release/net8.0-android -name '*.apk' | grep -v unsigned | head -1)"
           VER="1.0.$GITHUB_RUN_NUMBER"
