@@ -18,6 +18,15 @@ public sealed class TaskQuery
 
     /// <summary>是否包含笔记型任务（默认包含）。</summary>
     public bool IncludeNotes { get; set; } = true;
+
+    /// <summary>只列出收集箱中未整理的条目（优先级高于 IncludeInbox）。</summary>
+    public bool InboxOnly { get; set; }
+
+    /// <summary>普通列表是否包含收集中条目（默认 false，避免和主页任务混在一起）。</summary>
+    public bool IncludeInbox { get; set; }
+
+    /// <summary>默认视图：收集中的条目不算正式任务，默认不计入。</summary>
+    public static TaskQuery DefaultOpen() => new() { Status = TaskStatus.Open, IncludeInbox = false };
 }
 
 /// <summary>仓储层契约。UI、导入导出、AI 接口只通过它读写；禁止在仓储之外拼 SQL。</summary>

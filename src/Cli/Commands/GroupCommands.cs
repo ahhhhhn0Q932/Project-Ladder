@@ -25,7 +25,7 @@ internal static partial class Program
                     return 0;
                 }
 
-                var counts = app.Tasks.List(new TaskQuery { Status = null })
+                var counts = app.Tasks.List(new TaskQuery { Status = null, IncludeInbox = true })
                     .GroupBy(t => t.GroupId ?? string.Empty)
                     .ToDictionary(g => g.Key, g => g.Count());
                 foreach (var group in groups)

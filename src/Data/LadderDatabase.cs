@@ -135,6 +135,12 @@ public sealed class LadderDatabase : IDisposable
             result TEXT NULL
         );
         """,
+
+        // v2：收集箱字段（inbox_state：0=普通 1=收集中 2=已整理）。老库原地升级，不丢数据。
+        """
+        ALTER TABLE tasks ADD COLUMN inbox_state INTEGER NOT NULL DEFAULT 0;
+        CREATE INDEX IF NOT EXISTS ix_tasks_inbox ON tasks(inbox_state, status, created_at);
+        """,
     };
 
     public static int CurrentSchemaVersion(SqliteConnection connection)

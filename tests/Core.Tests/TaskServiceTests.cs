@@ -22,6 +22,15 @@ internal sealed class FakeRepository : ITaskRepository
             items = items.Where(t => t.Status == status);
         }
 
+        if (query.InboxOnly)
+        {
+            items = items.Where(t => t.InboxState == InboxState.Inbox);
+        }
+        else if (!query.IncludeInbox)
+        {
+            items = items.Where(t => t.InboxState != InboxState.Inbox);
+        }
+
         if (query.GroupId is not null)
         {
             items = items.Where(t => t.GroupId == query.GroupId);

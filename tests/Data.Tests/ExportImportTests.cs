@@ -42,7 +42,7 @@ public class ExportImportTests
         Assert.Equal(1, result.GroupsImported);
 
         tmp.Reopen();
-        Assert.Equal(3, tmp.App.Tasks.List(new TaskQuery { Status = null }).Count);
+        Assert.Equal(3, tmp.App.Tasks.List(new TaskQuery { Status = null, IncludeInbox = true }).Count);
         var restored = tmp.App.Tasks.Get(t1.Id)!;
         Assert.Equal("写周报", restored.Title);
         Assert.Equal(group.Id, restored.GroupId);

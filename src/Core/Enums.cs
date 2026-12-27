@@ -34,6 +34,14 @@ public enum Quadrant
     NotUrgentNotImportant = 4,
 }
 
+/// <summary>收集箱状态：普通任务为 Normal；刚收集未整理的为 Inbox；已整理移出的为 Processed。</summary>
+public enum InboxState
+{
+    Normal = 0,
+    Inbox = 1,
+    Processed = 2,
+}
+
 public enum RepeatFrequency
 {
     None = 0,

@@ -61,6 +61,10 @@ internal static partial class Program
                     return CmdTrashList(app, args);
                 case "group":
                     return CmdGroup(app, args, rest);
+                case "capture":
+                    return CmdCapture(app, args, rest);
+                case "inbox":
+                    return CmdInbox(app, args, rest);
                 case "export":
                     return CmdExport(app, args, rest);
                 case "import":
@@ -142,6 +146,14 @@ internal static partial class Program
               group add <名字> [--color 红]
               group rename <旧名或ID> <新名>
               group rm <名字或ID>     删除分组（任务变为无分组，不删除任务）
+
+            收集箱（随手收集点子，稍后整理）：
+              capture "<想法>"                         快速收集到收集箱（多行自动拆条，或管道输入）
+              inbox                                    查看未整理的收集条目
+              inbox todo <ID> [--imp I..IV] [--due ...] [--group 分组]
+                                                       转为正式待办并移出收集箱
+              inbox keep <ID> [--group 分组]           保留为笔记并移出收集箱
+              inbox rm <ID>                            从收集箱删除（进回收站）
 
             导入导出：
               export <文件.json>                     导出可读 JSON

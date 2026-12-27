@@ -78,6 +78,11 @@ public static class TaskValidator
             errors.Add("任务状态不合法。");
         }
 
+        if (!Enum.IsDefined(task.InboxState))
+        {
+            errors.Add("收集箱状态不合法。");
+        }
+
         if (task.PredecessorId is not null)
         {
             if (!Ids.IsUuid(task.PredecessorId))

@@ -22,7 +22,7 @@ public sealed class ImportExportService
     /// <summary>收集全部任务与分组，生成可读导出对象。</summary>
     public LadderExport Export()
     {
-        var all = _repo.ListTasks(new TaskQuery { Status = null });
+        var all = _repo.ListTasks(new TaskQuery { Status = null, IncludeInbox = true });
         return new LadderExport
         {
             ExportedAt = _clock.UtcNow,
@@ -80,7 +80,7 @@ public sealed class ImportExportService
         }
 
         var localTasksForCheck = mode == ImportMode.Merge
-            ? _repo.ListTasks(new TaskQuery { Status = null }).ToDictionary(t => t.Id)
+            ? _repo.ListTasks(new TaskQuery { Status = null, IncludeInbox = true }).ToDictionary(t => t.Id)
             : new Dictionary<string, TaskItem>();
         var localGroupsForCheck = mode == ImportMode.Merge
             ? _repo.ListGroups().Select(g => g.Id).ToHashSet()
@@ -195,7 +195,7 @@ public sealed class ImportExportService
         }
 
         var result = new ImportResult();
-        if (mode == ImportMode.Replace && backupDir is not null && _repo.ListTasks(new TaskQuery { Status = null }).Count > 0)
+        if (mode == ImportMode.Replace && backupDir is not null && _repo.ListTasks(new TaskQuery { Status = null, IncludeInbox = true }).Count > 0)
         {
             var dir = Path.GetFullPath(backupDir);
             Directory.CreateDirectory(dir);
@@ -212,7 +212,7 @@ public sealed class ImportExportService
         }
 
         var localGroups = _repo.ListGroups().ToDictionary(g => g.Id);
-        var localTasks = _repo.ListTasks(new TaskQuery { Status = null }).ToDictionary(t => t.Id);
+        var localTasks = _repo.ListTasks(new TaskQuery { Status = null, IncludeInbox = true }).ToDictionary(t => t.Id);
 
         var maxVersion = _repo.CurrentVersion();
         var groupsToWrite = new List<Group>();
@@ -274,10 +274,10 @@ public sealed class ImportExportService
             cmd.CommandText = """
                 INSERT INTO tasks (id, type, title, group_id, importance, status, start_at, due_at, is_all_day, remind_at,
                     duration_minutes, time_zone_id, repeat_rule, repeat_series_id, predecessor_id, notes,
-                    created_at, updated_at, completed_at, deleted_at, version)
+                    created_at, updated_at, completed_at, deleted_at, version, inbox_state)
                 VALUES ($id, $type, $title, $group_id, $importance, $status, $start_at, $due_at, $is_all_day, $remind_at,
                     $duration_minutes, $time_zone_id, $repeat_rule, $repeat_series_id, $predecessor_id, $notes,
-                    $created_at, $updated_at, $completed_at, $deleted_at, $version)
+                    $created_at, $updated_at, $completed_at, $deleted_at, $version, $inbox_state)
                 ON CONFLICT(id) DO UPDATE SET
                     type = excluded.type, title = excluded.title, group_id = excluded.group_id,
                     importance = excluded.importance, status = excluded.status, start_at = excluded.start_at,
@@ -286,7 +286,8 @@ public sealed class ImportExportService
                     repeat_rule = excluded.repeat_rule, repeat_series_id = excluded.repeat_series_id,
                     predecessor_id = excluded.predecessor_id, notes = excluded.notes,
                     updated_at = excluded.updated_at, completed_at = excluded.completed_at,
-                    deleted_at = excluded.deleted_at, version = excluded.version;
+                    deleted_at = excluded.deleted_at, version = excluded.version,
+                    inbox_state = excluded.inbox_state;
                 """;
             cmd.Parameters.AddWithValue("$id", task.Id);
             cmd.Parameters.AddWithValue("$type", (int)task.Type);
@@ -309,6 +310,7 @@ public sealed class ImportExportService
             cmd.Parameters.AddWithValue("$completed_at", (object?)TimeUtil.ToDb(task.CompletedAt) ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$deleted_at", (object?)TimeUtil.ToDb(task.DeletedAt) ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$version", task.Version);
+            cmd.Parameters.AddWithValue("$inbox_state", (int)task.InboxState);
             cmd.ExecuteNonQuery();
             result.TasksImported++;
         }

@@ -20,7 +20,7 @@ public sealed class SqliteTaskRepository : ITaskRepository
     private const string TaskColumns =
         "id, type, title, group_id, importance, status, start_at, due_at, is_all_day, remind_at, " +
         "duration_minutes, time_zone_id, repeat_rule, repeat_series_id, predecessor_id, notes, " +
-        "created_at, updated_at, completed_at, deleted_at, version";
+        "created_at, updated_at, completed_at, deleted_at, version, inbox_state";
 
     public IReadOnlyList<TaskItem> ListTasks(TaskQuery? query = null)
     {
@@ -42,6 +42,17 @@ public sealed class SqliteTaskRepository : ITaskRepository
         else if (query.UngroupedOnly)
         {
             sql += " AND group_id IS NULL";
+        }
+
+        if (query.InboxOnly)
+        {
+            sql += " AND inbox_state = $inbox";
+            cmd.Parameters.AddWithValue("$inbox", (int)InboxState.Inbox);
+        }
+        else if (!query.IncludeInbox)
+        {
+            sql += " AND inbox_state <> $inbox";
+            cmd.Parameters.AddWithValue("$inbox", (int)InboxState.Inbox);
         }
 
         if (!query.IncludeNotes)
@@ -111,7 +122,7 @@ public sealed class SqliteTaskRepository : ITaskRepository
             INSERT INTO tasks ({TaskColumns}) VALUES (
                 $id, $type, $title, $group_id, $importance, $status, $start_at, $due_at, $is_all_day, $remind_at,
                 $duration_minutes, $time_zone_id, $repeat_rule, $repeat_series_id, $predecessor_id, $notes,
-                $created_at, $updated_at, $completed_at, $deleted_at, $version);
+                $created_at, $updated_at, $completed_at, $deleted_at, $version, $inbox_state);
             """;
         BindTask(cmd, task);
         cmd.ExecuteNonQuery();
@@ -127,7 +138,7 @@ public sealed class SqliteTaskRepository : ITaskRepository
                 start_at = $start_at, due_at = $due_at, is_all_day = $is_all_day, remind_at = $remind_at,
                 duration_minutes = $duration_minutes, time_zone_id = $time_zone_id, repeat_rule = $repeat_rule,
                 repeat_series_id = $repeat_series_id, predecessor_id = $predecessor_id, notes = $notes,
-                updated_at = $updated_at, completed_at = $completed_at, deleted_at = $deleted_at, version = $version
+                updated_at = $updated_at, completed_at = $completed_at, deleted_at = $deleted_at, version = $version, inbox_state = $inbox_state
             WHERE id = $id;
             """;
         BindTask(cmd, task);
@@ -401,6 +412,7 @@ public sealed class SqliteTaskRepository : ITaskRepository
         CompletedAt = TimeUtil.FromDb(reader.IsDBNull(18) ? null : reader.GetString(18)),
         DeletedAt = TimeUtil.FromDb(reader.IsDBNull(19) ? null : reader.GetString(19)),
         Version = reader.GetInt64(20),
+        InboxState = (InboxState)reader.GetInt32(21),
     };
 
     private static Group ReadGroup(SqliteDataReader reader) => new()
@@ -437,6 +449,7 @@ public sealed class SqliteTaskRepository : ITaskRepository
         cmd.Parameters.AddWithValue("$completed_at", (object?)TimeUtil.ToDb(task.CompletedAt) ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$deleted_at", (object?)TimeUtil.ToDb(task.DeletedAt) ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$version", task.Version);
+        cmd.Parameters.AddWithValue("$inbox_state", (int)task.InboxState);
     }
 
     private static void BindGroup(SqliteCommand cmd, Group group)

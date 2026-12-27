@@ -190,7 +190,7 @@ public sealed class TaskService
     {
         var now = _clock.UtcNow;
         var removed = 0;
-        foreach (var task in _repo.ListTasks(new TaskQuery { Status = TaskStatus.Trashed }))
+        foreach (var task in _repo.ListTasks(new TaskQuery { Status = TaskStatus.Trashed, IncludeInbox = true }))
         {
             if (task.DeletedAt is { } deletedAt && now - deletedAt >= retention)
             {

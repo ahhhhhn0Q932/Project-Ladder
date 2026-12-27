@@ -20,6 +20,7 @@ public sealed class LadderApp : IDisposable
         Database = new LadderDatabase(databasePath);
         Repository = new SqliteTaskRepository(Database, Clock);
         Tasks = new TaskService(Repository, Clock);
+        Inbox = new InboxService(Repository, Tasks);
         Backups = new ImportExportService(Database, Repository, Clock);
         DbBackup = new DbBackupService(Database, Clock);
         Reminders = reminderScheduler ?? new NullReminderScheduler();
@@ -31,6 +32,9 @@ public sealed class LadderApp : IDisposable
     public LadderDatabase Database { get; }
     public SqliteTaskRepository Repository { get; }
     public TaskService Tasks { get; }
+
+    /// <summary>收集箱用例（快速收集、未整理列表、转待办/留笔记/丢弃）。</summary>
+    public InboxService Inbox { get; }
 
     /// <summary>JSON 导入导出（预检、合并/覆盖导入）。</summary>
     public ImportExportService Backups { get; }

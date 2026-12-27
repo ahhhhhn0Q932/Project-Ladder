@@ -9,6 +9,9 @@ public sealed class TaskItem
     public string? GroupId { get; set; }
     public Importance Importance { get; set; } = Importance.IV;
     public TaskStatus Status { get; set; } = TaskStatus.Open;
+
+    /// <summary>收集箱标记：Inbox 表示尚未整理；不进入普通列表/四象限。</summary>
+    public InboxState InboxState { get; set; } = InboxState.Normal;
     public DateTimeOffset? StartAt { get; set; }
     public DateTimeOffset? DueAt { get; set; }
     public bool IsAllDay { get; set; }
