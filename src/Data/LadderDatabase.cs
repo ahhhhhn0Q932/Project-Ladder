@@ -17,6 +17,7 @@ public sealed class LadderDatabase : IDisposable
             Directory.CreateDirectory(dir);
         }
 
+        SQLitePCL.Batteries_V2.Init();
         _connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = DatabasePath,

@@ -40,7 +40,7 @@ public static class MauiProgram
     private static IReminderScheduler CreateReminderScheduler()
     {
 #if ANDROID
-        return new Platforms.Android.AndroidReminderScheduler(Microsoft.Maui.ApplicationModel.Platform.CurrentActivity!);
+        return new Platforms.Android.AndroidReminderScheduler(Android.App.Application.Context);
 #elif WINDOWS
         return new Services.InAppReminderScheduler();
 #else
