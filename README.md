@@ -3,6 +3,8 @@
 个人自用的跨端待办软件（Android + Windows），依据 `docs/待办软件制作计划报告.md` 分阶段实现。
 当前状态：**阶段 1「本地可用 MVP」的共享层与命令行原型已落地**，UI 层与阶段 0 的平台验证尚未开始（详见 `docs/阶段1-进度.md`）。
 
+> 没有电脑 / 想用 Winlator 开发？先看 `docs/无电脑开发方案.md`：结论是**不用 Winlator**，代码在手机原生 Ubuntu 写并跑 Core/Data 测试，MAUI 的 Android APK 与 Windows 包通过 GitHub Actions（`.github/workflows/build.yml`）在云端编译，手机浏览器直接下载安装。
+
 ## 仓库结构
 
 ```

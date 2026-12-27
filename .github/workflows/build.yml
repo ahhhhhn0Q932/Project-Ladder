@@ -1,0 +1,64 @@
+name: build-and-test
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Restore
+        run: dotnet restore
+      - name: Test Core & Data
+        run: dotnet test --configuration Release
+
+  build-android:
+    runs-on: ubuntu-latest
+    # 目前仓库还没有 src/App（MAUI 工程），没有时只跑上面的 Core 测试。
+    if: ${{ hashFiles('src/App/*.csproj') != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-java@v4
+        with:
+          distribution: microsoft
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - name: Install MAUI Android workload
+        run: |
+          dotnet workload install maui-android
+          dotnet build -t:InstallAndroidDependencies -f:net8.0-android src/App -p:AndroidSdkDirectory="$ANDROID_HOME" -p:AcceptAndroidSDKLicenses=True
+      - name: Build Android APK (Release, signed with debug keystore for testing)
+        run: dotnet publish src/App -f:net8.0-android -c Release -p:AndroidPackageFormat=apk
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: project-ladder-android-apk
+          path: src/App/bin/Release/net8.0-android/*-Signed.apk
+
+  build-windows:
+    runs-on: windows-latest
+    if: ${{ hashFiles('src/App/*.csproj') != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Install MAUI Windows workload
+        run: dotnet workload install maui-windows
+      - name: Publish unpackaged Windows x64 app
+        run: dotnet publish src/App -f:net8.0-windows10.0.19041.0 -c Release -r win-x64 --self-contained true -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -o publish/win-x64
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: project-ladder-windows-x64
+          path: publish/win-x64/*
