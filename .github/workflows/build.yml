@@ -15,9 +15,9 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - name: Restore
-        run: dotnet restore
+        run: dotnet restore tests/Core.Tests tests/Data.Tests
       - name: Test Core & Data
-        run: dotnet test --configuration Release
+        run: dotnet test tests/Core.Tests tests/Data.Tests --configuration Release
 
   build-android:
     runs-on: ubuntu-latest

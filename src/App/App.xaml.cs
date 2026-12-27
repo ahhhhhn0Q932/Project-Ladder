@@ -1,11 +1,16 @@
-﻿namespace ProjectLadder.App;
+using ProjectLadder.App.Views;
+using ProjectLadder.Data;
 
-public partial class App : Application
+namespace ProjectLadder.App;
+
+public class App : Application
 {
-	public App()
-	{
-		InitializeComponent();
-
-		MainPage = new AppShell();
-	}
+    public App(LadderApp ladderApp)
+    {
+        MainPage = new NavigationPage(new HomePage(ladderApp))
+        {
+            BarTextColor = ThemeColors.Text(false),
+            BackgroundColor = ThemeColors.Page(false),
+        };
+    }
 }
