@@ -56,7 +56,7 @@ jobs:
             echo "=== workload list ==="
             dotnet workload list || true
             echo "=== dotnet publish ==="
-            dotnet publish src/App -f:net8.0-android -c Release -p:AndroidPackageFormat=apk -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME_17_X64" -p:EnableWindowsTargeting=true
+            df -h / /tmp >> /tmp/ladder-logs/android.log 2>&1; dotnet publish src/App -f:net8.0-android -c Release -p:AndroidPackageFormat=apk -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME_17_X64" -p:EnableWindowsTargeting=true
           } > /tmp/ladder-logs/android.log 2>&1
       - name: Upload APK
         if: success()
@@ -132,7 +132,7 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          { tail -n 60 /tmp/ladder-logs/android.log; echo "=== NUGET PUSH LOG ==="; cat /tmp/nuget-push.log 2>/dev/null; } > /tmp/android-error.txt || echo "no log" > /tmp/android-error.txt
+          ls -la /tmp/ladder-logs/ > /tmp/android-error.txt 2>&1; tail -n 80 /tmp/ladder-logs/android.log >> /tmp/android-error.txt 2>&1; df -h >> /tmp/android-error.txt 2>&1; true
           mkdir -p /tmp/log-repo && cd /tmp/log-repo
           git init
           git checkout --orphan ci-logs
