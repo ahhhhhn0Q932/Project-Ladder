@@ -14,15 +14,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-      - name: Restore
-        run: dotnet restore tests/Core.Tests tests/Data.Tests
-      - name: Test Core & Data
-        run: dotnet test tests/Core.Tests tests/Data.Tests --configuration Release
+      - name: Restore tests
+        run: |
+          dotnet restore tests/Core.Tests
+          dotnet restore tests/Data.Tests
+      - name: Test Core.Tests
+        run: dotnet test tests/Core.Tests --configuration Release --no-restore
+      - name: Test Data.Tests
+        run: dotnet test tests/Data.Tests --configuration Release --no-restore
 
   build-android:
     runs-on: ubuntu-latest
-    # 目前仓库还没有 src/App（MAUI 工程），没有时只跑上面的 Core 测试。
-    if: ${{ hashFiles('src/App/*.csproj') != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -35,19 +37,20 @@ jobs:
       - uses: android-actions/setup-android@v3
       - name: Install MAUI Android workload
         run: |
-          dotnet workload install maui-android
-          dotnet build -t:InstallAndroidDependencies -f:net8.0-android src/App -p:AndroidSdkDirectory="$ANDROID_HOME" -p:AcceptAndroidSDKLicenses=True
-      - name: Build Android APK (Release, signed with debug keystore for testing)
-        run: dotnet publish src/App -f:net8.0-android -c Release -p:AndroidPackageFormat=apk
+          sudo dotnet workload install maui-android
+          sudo dotnet workload install android
+      - name: Install Android platform dependencies
+        run: dotnet build src/App -t:InstallAndroidDependencies -f:net8.0-android -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME" -p:AcceptAndroidSDKLicenses=True
+      - name: Build Android APK (Release)
+        run: dotnet publish src/App -f:net8.0-android -c Release -p:AndroidPackageFormat=apk -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: project-ladder-android-apk
-          path: src/App/bin/Release/net8.0-android/*-Signed.apk
+          path: src/App/bin/Release/net8.0-android/publish/*.apk
 
   build-windows:
     runs-on: windows-latest
-    if: ${{ hashFiles('src/App/*.csproj') != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
