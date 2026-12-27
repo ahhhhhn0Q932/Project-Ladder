@@ -39,14 +39,15 @@ jobs:
           java-version: '17.0.13+11'
       - name: Install MAUI Android workload
         run: |
-          echo "Using dotnet at: $(which dotnet)"
-          dotnet workload install maui-android
-          dotnet workload install android
-      - name: Install Android platform dependencies
-        run: dotnet build src/App -t:InstallAndroidDependencies -f:net8.0-android -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME_17_X64" -p:AcceptAndroidSDKLicenses=True
-      - name: Build Android APK (Release)
+          dotnet workload install maui-android 2>&1 | tee /tmp/android-build.log
+          dotnet workload install android 2>&1 | tee -a /tmp/android-build.log
+      - name: Ensure Android platform installed via sdkmanager
         run: |
-          dotnet publish src/App -f:net8.0-android -c Release -p:AndroidPackageFormat=apk -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME_17_X64" -p:EnableWindowsTargeting=true 2>&1 | tee /tmp/android-build.log
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms" || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" 2>&1 | tail -20 >> /tmp/android-build.log || true
+      - name: Build Android APK (Release)
+        run: dotnet publish src/App -f:net8.0-android -c Release -p:AndroidPackageFormat=apk -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME_17_X64" -p:EnableWindowsTargeting=true 2>&1 | tee -a /tmp/android-build.log
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
@@ -55,8 +56,7 @@ jobs:
       - name: Publish error log on failure
         if: failure()
         run: |
-          grep -iE "error|fail" /tmp/android-build.log | head -40 > /tmp/android-error.txt || true
-          tail -30 /tmp/android-build.log >> /tmp/android-error.txt || true
+          { echo "== errors =="; grep -iE "error " /tmp/android-build.log | head -40 || true; echo "== tail =="; tail -25 /tmp/android-build.log || true; } > /tmp/android-error.txt
           mkdir -p /tmp/log-repo && cd /tmp/log-repo
           git init
           git checkout --orphan ci-logs
@@ -73,10 +73,10 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - name: Install MAUI Windows workload
-        run: dotnet workload install maui-windows
+        run: dotnet workload install maui-windows 2>&1 | tee /tmp/win-build.log
       - name: Publish unpackaged Windows x64 app
         shell: bash
-        run: dotnet publish src/App -f:net8.0-windows10.0.19041.0 -c Release -r win-x64 --self-contained true -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -o publish/win-x64 2>&1 | tee /tmp/win-build.log
+        run: dotnet publish src/App -f:net8.0-windows10.0.19041.0 -c Release -r win-x64 --self-contained true -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -o publish/win-x64 2>&1 | tee -a /tmp/win-build.log
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
@@ -86,8 +86,7 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          grep -iE "error|fail" /tmp/win-build.log | head -40 > /tmp/windows-error.txt || true
-          tail -30 /tmp/win-build.log >> /tmp/windows-error.txt || true
+          { echo "== errors =="; grep -iE "error" /tmp/win-build.log | head -40 || true; echo "== tail =="; tail -25 /tmp/win-build.log || true; } > /tmp/windows-error.txt
           mkdir -p /tmp/log-repo-win && cd /tmp/log-repo-win
           git init
           git checkout --orphan ci-logs-win

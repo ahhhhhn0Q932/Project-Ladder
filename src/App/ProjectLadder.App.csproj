@@ -63,7 +63,6 @@
 
 	<ItemGroup>
 		<PackageReference Include="Microsoft.Maui.Controls" Version="8.0.100" />
-		<PackageReference Include="Xamarin.AndroidX.Core" Version="1.13.1.1" Condition="'$(TargetFramework)' == 'net8.0-android'" />
 		<PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="8.0.1" />
 	</ItemGroup>
 
