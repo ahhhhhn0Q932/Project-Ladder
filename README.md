@@ -7,6 +7,8 @@
 （`test-core` / `build-android` / `build-windows`）全部成功，**Android APK 与 Windows 安装包已产出**。
 详见 `docs/阶段1-进度.md`。
 
+> 注：防闪退已解决、App 可正常启动；UI 细节待按 `docs/UI改造需求.md`（参考蜜蜂记账的信息流布局与悬浮底部导航）优化。
+
 > 没有电脑 / 想用 Winlator 开发？看 `docs/无电脑开发方案.md`：结论是**不用 Winlator**。
 > 代码在手机原生 Ubuntu 写并跑 Core/Data 测试，MAUI 的 APK 与 Windows 包通过 GitHub Actions 在云端编译，手机浏览器直接下载安装。
 
