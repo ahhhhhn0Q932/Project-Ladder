@@ -6,8 +6,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUN_DIR="${LADDER_PROOT_RUN_DIR:-/tmp/ladder-proot-run}"
 RUNNER_OUT="/tmp/ladder-proot-test-runner/out"
 
-dotnet build "$ROOT/tests/Core.Tests" --disable-build-servers -v q
-dotnet build "$ROOT/tests/Data.Tests" --disable-build-servers -v q
+dotnet build "$ROOT/tests/Core.Tests" --disable-build-servers --no-restore -v q
+dotnet build "$ROOT/tests/Data.Tests" --disable-build-servers --no-restore -v q
 dotnet restore "$ROOT/scripts/proot-test" --ignore-failed-sources -p:RestoreSources="" --disable-build-servers >/dev/null 2>&1 || true
 dotnet build "$ROOT/scripts/proot-test" -o "$RUNNER_OUT" --disable-build-servers --no-restore -v q
 

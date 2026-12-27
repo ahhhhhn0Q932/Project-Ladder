@@ -36,6 +36,27 @@ internal sealed class FakeRepository : ITaskRepository
             items = items.Where(t => t.GroupId == query.GroupId);
         }
 
+        if (query.UngroupedOnly)
+        {
+            items = items.Where(t => t.GroupId is null);
+        }
+
+        if (query.Quadrant is { } quadrant)
+        {
+            items = items.Where(t => t.Importance.ToQuadrant() == quadrant);
+        }
+
+        if (query.LocalDate is { } localDate)
+        {
+            items = items.Where(t => (t.DueAt is not null ? t.LocalDueDate : t.LocalStartDate) == localDate);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.SearchText))
+        {
+            items = items.Where(t => t.Title.Contains(query.SearchText, StringComparison.OrdinalIgnoreCase)
+                || t.Notes.Contains(query.SearchText, StringComparison.OrdinalIgnoreCase));
+        }
+
         return items.ToList();
     }
 
