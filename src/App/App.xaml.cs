@@ -5,21 +5,24 @@ namespace ProjectLadder.App;
 
 public class App : Application
 {
-    public static string CrashLogPath { get; private set; } = string.Empty;
-
-    public App(LadderApp ladderApp)
+    private static string GetLogPath()
     {
-        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
-        {
-            try
-            {
-                File.WriteAllText(CrashLogPath, e.ExceptionObject?.ToString() ?? "unknown");
-            }
-            catch { }
-        };
+        try { return System.IO.Path.Combine(Microsoft.Maui.Storage.FileSystem.AppDataDirectory, "ladder-crash.log"); }
+        catch { return System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ladder-crash.log"); }
+    }
 
+    public App()
+    {
+        try { AppDomain.CurrentDomain.UnhandledException += (_, e) => SafeWrite(e.ExceptionObject?.ToString() ?? "unknown"); } catch { }
+        BuildSafeUi();
+    }
+
+    private void BuildSafeUi()
+    {
         try
         {
+            var dbPath = System.IO.Path.Combine(Microsoft.Maui.Storage.FileSystem.AppDataDirectory, "ladder.sqlite");
+            var ladderApp = new LadderApp(dbPath);
             MainPage = new NavigationPage(new HomePage(ladderApp))
             {
                 BarTextColor = ThemeColors.Text(false),
@@ -28,12 +31,7 @@ public class App : Application
         }
         catch (Exception ex)
         {
-            try
-            {
-                CrashLogPath = System.IO.Path.Combine(Microsoft.Maui.Storage.FileSystem.AppDataDirectory, "ladder-crash.log");
-                File.WriteAllText(CrashLogPath, ex.ToString());
-            }
-            catch { }
+            SafeWrite(ex.ToString());
             MainPage = new ContentPage
             {
                 BackgroundColor = ThemeColors.Page(false),
@@ -45,13 +43,19 @@ public class App : Application
                         Spacing = 12,
                         Children =
                         {
-                            new Label { Text = "启动时遇到问题（已记录，不会闪退）", FontSize = 18, TextColor = ThemeColors.Brand },
-                            new Label { Text = ex.GetType().Name + ": " + ex.Message, TextColor = ThemeColors.Text(false) },
-                            new Label { Text = ex.StackTrace ?? "", FontSize = 11, TextColor = ThemeColors.Muted(false) },
+                            new Label { Text = "启动诊断（未闪退）", FontSize = 18, TextColor = ThemeColors.Brand },
+                            new Label { Text = ex.GetType().FullName + ": " + ex.Message, TextColor = ThemeColors.Text(false) },
+                            new Label { Text = ex.InnerException?.Message ?? "", TextColor = ThemeColors.Text(false) },
+                            new Label { Text = ex.StackTrace ?? "", FontSize = 10, TextColor = ThemeColors.Muted(false) },
                         }
                     }
                 }
             };
         }
+    }
+
+    private static void SafeWrite(string text)
+    {
+        try { File.WriteAllText(GetLogPath(), text); } catch { }
     }
 }

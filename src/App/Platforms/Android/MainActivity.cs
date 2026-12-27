@@ -7,4 +7,18 @@ namespace ProjectLadder.App;
 [Activity(Theme = "@style/Maui.SplashTheme", MainLauncher = true, LaunchMode = LaunchMode.SingleTop, ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density)]
 public class MainActivity : MauiAppCompatActivity
 {
+    protected override void OnCreate(Bundle? savedInstanceState)
+    {
+        Android.Runtime.AndroidEnvironment.UnhandledExceptionRaiser += (sender, args) =>
+        {
+            try
+            {
+                var p = System.IO.Path.Combine(FilesDir.AbsolutePath, "unhandled-crash.log");
+                System.IO.File.WriteAllText(p, args.Exception?.ToString() ?? "unknown");
+            }
+            catch { }
+            args.Handled = true;
+        };
+        base.OnCreate(savedInstanceState);
+    }
 }

@@ -23,12 +23,9 @@ public static class MauiProgram
         builder.Services.AddSingleton<IReminderScheduler>(_ => CreateReminderScheduler());
         builder.Services.AddSingleton<INotifier, AppNotifier>();
         builder.Services.AddSingleton<ProjectLadder.Core.Platform.IFilePicker, AppFilePicker>();
-        builder.Services.AddSingleton<LadderApp>(sp => new LadderApp(
-            dbPath,
-            reminderScheduler: sp.GetRequiredService<IReminderScheduler>(),
-            notifier: sp.GetRequiredService<INotifier>()));
 
-        builder.Services.AddSingleton<ProjectLadder.App.Views.HomePage>();
+
+        
 
 #if DEBUG
         builder.Logging.AddDebug();
