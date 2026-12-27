@@ -1,28 +1,28 @@
 #!/usr/bin/env bash
-# 快速取 APK：从 nuget.org（本网络实测 ~374KiB/s，远快于 GitHub）下载 ProjectLadder.Apk 包并解出 APK。
+# 快速取 APK：从 NuGet 全球 CDN（globalcdn.nuget.org，本网络实测 ~3MB/s）下载 ProjectLadder.Apk 并解出 APK。
 # 用法: bash scripts/fast-apk-nuget.sh [版本号]   （不传版本则自动取最新）
 set -euo pipefail
 OUT_DIR="${OUT_APK_DIR:-/sdcard/Download/DSH-Go}"
 mkdir -p "$OUT_DIR"
-PKG=projectladder.apk
-VER="${1:-}"
-if [ -z "$VER" ]; then
-  VER="$(python3 -c "import urllib.request,json;print(json.load(urllib.request.urlopen('https://api.nuget.org/v3-flatcontainer/$PKG/index.json',timeout=20))['versions'][-1])")"
-fi
-echo "下载 NuGet 包 $PKG $VER ..."
-URL="https://api.nuget.org/v3-flatcontainer/$PKG/$VER/$PKG.$VER.nupkg"
-TMP="$(mktemp -d)/pkg.nupkg"
-python3 - "$URL" "$TMP" <<'PY'
-import urllib.request,sys
-urllib.request.urlretrieve(sys.argv[1], sys.argv[2])
-print("downloaded", sys.argv[2])
-PY
-python3 - "$TMP" "$OUT_DIR/Project-Ladder.apk" <<'PY'
-import zipfile,sys
-z=zipfile.ZipFile(sys.argv[1])
-n=[x for x in z.namelist() if x.endswith('Project-Ladder.apk')][0]
-open(sys.argv[2],'wb').write(z.read(n))
-print("APK saved:", sys.argv[2])
+
+python3 - "$OUT_DIR/Project-Ladder.apk" "${1:-}" <<'PY'
+import sys, urllib.request, json, zipfile, io, time
+
+out, ver = sys.argv[1], sys.argv[2]
+if not ver:
+    # 从搜索结果或用户名下查最新版本
+    r = json.load(urllib.request.urlopen('https://azuresearch-usnc.nuget.org/query?q=packageid:ProjectLadder.Apk&prerelease=true&take=1', timeout=15))
+    ver = r['data'][0]['version']
+
+url = f'https://www.nuget.org/api/v2/package/ProjectLadder.Apk/{ver}'
+t0 = time.time()
+data = urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'PL'}), timeout=120).read()
+print(f"下载 {ver}: {len(data)/1024/1024:.1f} MiB 用时 {time.time()-t0:.1f}s")
+
+z = zipfile.ZipFile(io.BytesIO(data))
+apk = [n for n in z.namelist() if n.endswith('.apk')][0]
+with open(out, 'wb') as f:
+    f.write(z.read(apk))
+print("APK 已保存到:", out)
 PY
 ls -lh "$OUT_DIR/Project-Ladder.apk"
-echo "完成：可直接安装 $OUT_DIR/Project-Ladder.apk"
