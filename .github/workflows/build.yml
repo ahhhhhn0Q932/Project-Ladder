@@ -40,13 +40,13 @@ jobs:
       - name: Install MAUI Android workload
         run: |
           echo "Using dotnet at: $(which dotnet)"
-          dotnet --info | head -12
-          sudo env "PATH=$PATH" dotnet workload install maui-android
-          sudo env "PATH=$PATH" dotnet workload install android
+          dotnet workload install maui-android
+          dotnet workload install android
       - name: Install Android platform dependencies
         run: dotnet build src/App -t:InstallAndroidDependencies -f:net8.0-android -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME_17_X64" -p:AcceptAndroidSDKLicenses=True
       - name: Build Android APK (Release)
-        run: dotnet publish src/App -f:net8.0-android -c Release -p:AndroidPackageFormat=apk -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME_17_X64" -p:EnableWindowsTargeting=true
+        run: |
+          dotnet publish src/App -f:net8.0-android -c Release -p:AndroidPackageFormat=apk -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME_17_X64" -p:EnableWindowsTargeting=true 2>&1 | tee /tmp/android-build.log
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
@@ -55,14 +55,15 @@ jobs:
       - name: Publish error log on failure
         if: failure()
         run: |
-          git fetch origin ci-logs:ci-logs 2>/dev/null || git checkout --orphan ci-logs
-          git checkout ci-logs || git checkout -B ci-logs
-          git rm -rf . 2>/dev/null || true
-          echo "Android build failed at $(date)" > android-error.txt
-          dotnet build src/App -f:net8.0-android -c Release -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME_17_X64" -p:EnableWindowsTargeting=true --no-restore 2>&1 | grep -E "error|Error" | head -40 >> android-error.txt
+          grep -iE "error|fail" /tmp/android-build.log | head -40 > /tmp/android-error.txt || true
+          tail -30 /tmp/android-build.log >> /tmp/android-error.txt || true
+          mkdir -p /tmp/log-repo && cd /tmp/log-repo
+          git init
+          git checkout --orphan ci-logs
+          cp /tmp/android-error.txt android-error.txt
           git add android-error.txt
-          git -c user.name="ci" -c user.email="ci@local" commit -m "android build log" || true
-          git push -f https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git ci-logs
+          git -c user.name="ci" -c user.email="ci@local" commit -m "android build errors"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-logs
 
   build-windows:
     runs-on: windows-latest
@@ -74,7 +75,8 @@ jobs:
       - name: Install MAUI Windows workload
         run: dotnet workload install maui-windows
       - name: Publish unpackaged Windows x64 app
-        run: dotnet publish src/App -f:net8.0-windows10.0.19041.0 -c Release -r win-x64 --self-contained true -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -o publish/win-x64
+        shell: bash
+        run: dotnet publish src/App -f:net8.0-windows10.0.19041.0 -c Release -r win-x64 --self-contained true -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -o publish/win-x64 2>&1 | tee /tmp/win-build.log
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
@@ -84,11 +86,12 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          dotnet build src/App -f:net8.0-windows10.0.19041.0 -c Release -r win-x64 --no-restore -p:EnableWindowsTargeting=true > win-build.log 2>&1 || true
-          git fetch origin ci-logs:ci-logs 2>/dev/null || git checkout --orphan ci-logs
-          git checkout ci-logs || git checkout -B ci-logs
-          git rm -rf --ignore-unmatch publish win-build.log 2>/dev/null || true
-          grep -E "error|Error" win-build.log | head -40 > windows-error.txt || echo "no compile errors captured" > windows-error.txt
+          grep -iE "error|fail" /tmp/win-build.log | head -40 > /tmp/windows-error.txt || true
+          tail -30 /tmp/win-build.log >> /tmp/windows-error.txt || true
+          mkdir -p /tmp/log-repo-win && cd /tmp/log-repo-win
+          git init
+          git checkout --orphan ci-logs-win
+          cp /tmp/windows-error.txt windows-error.txt
           git add windows-error.txt
-          git -c user.name="ci" -c user.email="ci@local" commit -m "windows build log" || true
-          git push -f https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git ci-logs
+          git -c user.name="ci" -c user.email="ci@local" commit -m "windows build errors"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-logs-win
