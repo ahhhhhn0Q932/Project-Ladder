@@ -85,6 +85,41 @@ jobs:
           git add Project-Ladder.apk dist-info.json
           git -c user.name="ci" -c user.email="ci@local" commit -m "APK build from ${GITHUB_SHA::8}"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" apk-dist
+      - name: Publish APK as NuGet package (fast CDN for throttled networks)
+        if: success()
+        shell: bash
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: |
+          if [ -z "$NUGET_API_KEY" ]; then echo "NUGET_API_KEY not set; skip nuget publish"; exit 0; fi
+          APK_FILE="$(find src/App/bin/Release/net8.0-android -name '*-Signed.apk' | head -1)"
+          [ -z "$APK_FILE" ] && APK_FILE="$(find src/App/bin/Release/net8.0-android -name '*.apk' | grep -v unsigned | head -1)"
+          VER="1.0.$GITHUB_RUN_NUMBER"
+          mkdir -p /tmp/nuget-apk/content
+          cp "$APK_FILE" /tmp/nuget-apk/content/Project-Ladder.apk
+          cat > /tmp/nuget-apk/ProjectLadder.Apk.nuspec <<NUSPEC
+          <?xml version="1.0"?>
+          <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+            <metadata>
+              <id>ProjectLadder.Apk</id>
+              <version>$VER</version>
+              <authors>ahhhhhn0Q932</authors>
+              <description>Project-Ladder Android APK distribution payload (fast CDN delivery).</description>
+              <contentFiles>
+                <files include="any/any/Project-Ladder.apk" buildAction="None" copyToOutput="true" />
+              </contentFiles>
+            </metadata>
+            <files>
+              <file src="content/Project-Ladder.apk" target="contentFiles/any/any/Project-Ladder.apk" />
+            </files>
+          </package>
+          NUSPEC
+          cd /tmp/nuget-apk
+          dotnet pack ProjectLadder.Apk.nuspec -o /tmp/nuget-out -p:NoDefaultExcludes=true 2>/dev/null || \
+            nuget pack ProjectLadder.Apk.nuspec -OutputDirectory /tmp/nuget-out 2>/dev/null || \
+            python3 -c "import zipfile,os; z=zipfile.ZipFile('/tmp/nuget-out/ProjectLadder.Apk.$VER.nupkg','w'); z.write('ProjectLadder.Apk.nuspec','ProjectLadder.Apk.nuspec'); z.write('content/Project-Ladder.apk','contentFiles/any/any/Project-Ladder.apk'); z.close()"
+          dotnet nuget push "/tmp/nuget-out/ProjectLadder.Apk.$VER.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate || true
+          echo "NUGET_APK_VERSION=$VER" >> $GITHUB_ENV
       - name: Publish error log on failure
         if: failure()
         shell: bash
