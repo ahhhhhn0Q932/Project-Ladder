@@ -26,7 +26,6 @@ public partial class HomePage : ContentPage
     private readonly VerticalStackLayout _contentArea = new() { Spacing = 10 };
     private readonly HorizontalStackLayout _bottomNav = new() { Spacing = 8, Padding = new Thickness(12, 8) };
 
-    private Grid? _inboxDrawer;
     private Label? _inboxFeedbackLabel;
     private bool _isLight;
 

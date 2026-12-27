@@ -28,7 +28,7 @@ public static class MauiProgram
             reminderScheduler: sp.GetRequiredService<IReminderScheduler>(),
             notifier: sp.GetRequiredService<INotifier>()));
 
-        builder.Services.AddSingleton<App.Views.HomePage>();
+        builder.Services.AddSingleton<ProjectLadder.App.Views.HomePage>();
 
 #if DEBUG
         builder.Logging.AddDebug();

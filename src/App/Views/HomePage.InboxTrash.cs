@@ -1,4 +1,6 @@
 using Microsoft.Maui.Controls;
+using Microsoft.Maui.Layouts;
+using ProjectLadder.Data;
 using ProjectLadder.Core;
 using ProjectLadder.Core.ViewModels;
 
@@ -257,7 +259,7 @@ public partial class HomePage
             Content = wrapper;
         }
 
-        await input.FocusAsync();
+        input.Focus();
     }
 
     private void CloseOverlay(View overlay)

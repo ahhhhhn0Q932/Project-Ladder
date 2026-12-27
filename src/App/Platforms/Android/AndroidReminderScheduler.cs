@@ -1,6 +1,7 @@
 #if ANDROID
 using Android.App;
 using Android.Content;
+using Android.OS;
 using ProjectLadder.Core;
 using ProjectLadder.Core.Platform;
 using System.Globalization;
@@ -26,7 +27,7 @@ public sealed class AndroidReminderScheduler : IReminderScheduler
         var alarmManager = (AlarmManager?)_context.GetSystemService(Context.AlarmService)
             ?? throw new InvalidOperationException("无法获取系统闹钟服务 AlarmManager");
 
-        var triggerMillis = new DateTimeOffset(reminder.TriggerAt.ToUniversalTime()).ToUnixTimeMilliseconds();
+        var triggerMillis = reminder.TriggerAt.ToUniversalTime().ToUnixTimeMilliseconds();
         var intent = BuildAlarmIntent(reminder, task);
 
         // 阶段 1：先尝试精确闹钟；Android 12+ 若未授予 SCHEDULE_EXACT_ALARM 则回退非精确闹钟。

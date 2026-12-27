@@ -53,7 +53,7 @@ jobs:
             echo "=== workload list ==="
             dotnet workload list || true
             echo "=== dotnet publish ==="
-            dotnet publish src/App -f:net8.0-android -c Release -p:AndroidPackageFormat=apk -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME_17_X64" -p:EnableWindowsTargeting=true
+            dotnet publish src/App -f:net8.0-android -p:TargetFrameworks=net8.0-android -c Release -p:AndroidPackageFormat=apk -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME_17_X64" -p:EnableWindowsTargeting=true
           } > /tmp/ladder-logs/android.log 2>&1
       - name: Upload APK
         if: success()
@@ -89,10 +89,11 @@ jobs:
             echo "=== which dotnet ==="
             which dotnet
             dotnet --info
-            echo "=== workload install maui-windows ==="
+            echo "=== workload install maui-android + maui-windows ==="
+            dotnet workload install maui-android || true
             dotnet workload install maui-windows || true
             echo "=== dotnet publish ==="
-            dotnet publish src/App -f:net8.0-windows10.0.19041.0 -c Release -r win-x64 --self-contained true -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -o publish/win-x64
+            dotnet publish src/App -f:net8.0-windows10.0.19041.0 -p:TargetFrameworks=net8.0-windows10.0.19041.0 -c Release -r win-x64 --self-contained true -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -o publish/win-x64
           } > /tmp/ladder-logs/win.log 2>&1
       - name: Upload Windows build
         if: success()

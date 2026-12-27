@@ -148,7 +148,7 @@ public partial class HomePage
         line1.Children.Add(impLabel);
         layout.Children.Add(line1);
 
-        var meta = MutedLabel($"{row.Task.ImportanceLabel()} · {row.GroupName} · {row.DueText}", false);
+        var meta = MutedLabel($"{row.Task.Importance.Label()} · {row.GroupName} · {row.DueText}", false);
         layout.Children.Add(meta);
 
         var actions = new HorizontalStackLayout { Spacing = 8, HorizontalOptions = LayoutOptions.End };

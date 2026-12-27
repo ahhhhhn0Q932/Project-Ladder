@@ -17,7 +17,6 @@ public sealed class AlarmReceiver : BroadcastReceiver
         }
 
         var title = intent?.GetStringExtra("title") ?? "提醒";
-        const int channelId = 1001;
         var channel = new NotificationChannel("reminders", "任务提醒", NotificationImportance.High);
         var manager = NotificationManagerCompat.From(context);
         manager.CreateNotificationChannel(channel);
