@@ -124,16 +124,15 @@ jobs:
           </package>
           NUSPEC
           cd /tmp/nuget-apk
-          dotnet pack ProjectLadder.Apk.nuspec -o /tmp/nuget-out -p:NoDefaultExcludes=true 2>/dev/null || \
-            nuget pack ProjectLadder.Apk.nuspec -OutputDirectory /tmp/nuget-out 2>/dev/null || \
-            python3 -c "import zipfile,os; z=zipfile.ZipFile('/tmp/nuget-out/ProjectLadder.Apk.$VER.nupkg','w'); z.write('ProjectLadder.Apk.nuspec','ProjectLadder.Apk.nuspec'); z.write('content/Project-Ladder.apk','contentFiles/any/any/Project-Ladder.apk'); z.close()"
-          dotnet nuget push "/tmp/nuget-out/ProjectLadder.Apk.$VER.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate || true
+          mkdir -p /tmp/nuget-out
+          python3 -c "import zipfile; z=zipfile.ZipFile('/tmp/nuget-out/ProjectLadder.Apk.$VER.nupkg','w',zipfile.ZIP_DEFLATED); z.write('ProjectLadder.Apk.nuspec','ProjectLadder.Apk.nuspec'); z.write('content/Project-Ladder.apk','contentFiles/any/any/Project-Ladder.apk'); z.close(); print('nupkg built')"
+          dotnet nuget push "/tmp/nuget-out/ProjectLadder.Apk.$VER.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate 2>&1 | tee /tmp/nuget-push.log
           echo "NUGET_APK_VERSION=$VER" >> $GITHUB_ENV
       - name: Publish error log on failure
         if: failure()
         shell: bash
         run: |
-          tail -n 120 /tmp/ladder-logs/android.log > /tmp/android-error.txt || echo "no log" > /tmp/android-error.txt
+          { tail -n 60 /tmp/ladder-logs/android.log; echo "=== NUGET PUSH LOG ==="; cat /tmp/nuget-push.log 2>/dev/null; } > /tmp/android-error.txt || echo "no log" > /tmp/android-error.txt
           mkdir -p /tmp/log-repo && cd /tmp/log-repo
           git init
           git checkout --orphan ci-logs
