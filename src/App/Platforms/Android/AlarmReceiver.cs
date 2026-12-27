@@ -1,3 +1,4 @@
+#if ANDROID
 using Android.App;
 using Android.Content;
 using AndroidX.Core.App;
@@ -36,3 +37,4 @@ public sealed class AlarmReceiver : BroadcastReceiver
         manager.Notify(Math.Abs(title.GetHashCode()) % 1000000, notification);
     }
 }
+#endif

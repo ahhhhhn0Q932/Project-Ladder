@@ -22,7 +22,7 @@ public static class MauiProgram
         // 平台能力注入（红线：平台 API 只出现在各平台的适配实现中，ViewModel 只经接口访问）
         builder.Services.AddSingleton<IReminderScheduler>(_ => CreateReminderScheduler());
         builder.Services.AddSingleton<INotifier, AppNotifier>();
-        builder.Services.AddSingleton<IFilePicker, AppFilePicker>();
+        builder.Services.AddSingleton<ProjectLadder.Core.Platform.IFilePicker, AppFilePicker>();
         builder.Services.AddSingleton<LadderApp>(sp => new LadderApp(
             dbPath,
             reminderScheduler: sp.GetRequiredService<IReminderScheduler>(),
@@ -58,7 +58,7 @@ public sealed class AppNotifier : INotifier
 }
 
 /// <summary>应用内文件选择实现：导出到应用外部存储/下载目录，导入走 MAUI 文件选择器。</summary>
-public sealed class AppFilePicker : IFilePicker
+public sealed class AppFilePicker : ProjectLadder.Core.Platform.IFilePicker
 {
     public string? PickSavePath(string suggestedFileName, string extension)
         => Path.Combine(FileSystem.Current.AppDataDirectory, "exports", suggestedFileName);

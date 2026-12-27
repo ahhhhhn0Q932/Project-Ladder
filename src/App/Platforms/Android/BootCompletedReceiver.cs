@@ -1,3 +1,4 @@
+#if ANDROID
 using Android.App;
 using Android.Content;
 using ProjectLadder.Core;
@@ -27,3 +28,4 @@ public sealed class BootCompletedReceiver : BroadcastReceiver
         new AndroidReminderScheduler(context).RebuildAll(pending);
     }
 }
+#endif

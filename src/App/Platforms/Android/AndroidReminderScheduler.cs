@@ -1,3 +1,4 @@
+#if ANDROID
 using Android.App;
 using Android.Content;
 using ProjectLadder.Core;
@@ -91,3 +92,4 @@ public sealed class AndroidReminderScheduler : IReminderScheduler
     private static int HandleToRequestCode(string handle)
         => Math.Abs(handle.GetHashCode(StringComparison.Ordinal)) % 100000000;
 }
+#endif
