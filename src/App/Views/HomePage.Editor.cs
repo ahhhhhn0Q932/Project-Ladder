@@ -344,6 +344,7 @@ public partial class HomePage
 
                 if (isNew) _app.Tasks.Add(task);
                 else _app.Tasks.Update(task);
+                try { _app.ReminderSync.SyncForTask(task.Id); } catch { }
                 await Navigation.PopAsync();
             }
             catch (Exception ex)

@@ -274,6 +274,7 @@ public partial class HomePage
             try
             {
                 _tasksVm.ToggleDone(item.Id);
+                try { _app.ReminderSync.SyncForTask(item.Id); } catch { }
                 refresh();
             }
             catch (PredecessorNotDoneException)
@@ -323,6 +324,7 @@ public partial class HomePage
             else if (choice == "移入回收站" && await DisplayAlert("移入回收站", $"确定删除“{item.Title}”？可在回收站恢复。", "删除", "取消"))
             {
                 _tasksVm.MoveToTrash(item.Id);
+                try { _app.ReminderSync.OnTaskDeleted(item.Id); } catch { }
                 refresh();
             }
         };
@@ -429,6 +431,7 @@ public partial class HomePage
                     try
                     {
                         _quadrantVm.Complete(captured.Id);
+                        try { _app.ReminderSync.OnTaskCompleted(captured.Id); } catch { }
                     }
                     catch (PredecessorNotDoneException) { DisplayAlert("等待前置", "前置任务尚未完成。", "知道了"); }
                     _quadrantVm.Load();
@@ -460,7 +463,7 @@ public partial class HomePage
                     var choice = await DisplayActionSheet(captured.Title, "取消", null, "调整重要性", "完成");
                     if (choice == "完成")
                     {
-                        try { _quadrantVm.Complete(captured.Id); }
+                        try { _quadrantVm.Complete(captured.Id); try { _app.ReminderSync.OnTaskCompleted(captured.Id); } catch { } }
                         catch (PredecessorNotDoneException) { DisplayAlert("等待前置", "前置任务尚未完成。", "知道了"); }
                         _quadrantVm.Load();
                         RebuildContent(QuadrantTab);
@@ -471,6 +474,7 @@ public partial class HomePage
                         if (pick is null or "取消") return;
                         var imp = pick switch { "I" => Importance.I, "II" => Importance.II, "III" => Importance.III, _ => Importance.IV };
                         _quadrantVm.SetImportance(captured.Id, imp);
+                        try { _app.ReminderSync.SyncForTask(captured.Id); } catch { }
                         _quadrantVm.Load();
                         RebuildContent(QuadrantTab);
                     }
