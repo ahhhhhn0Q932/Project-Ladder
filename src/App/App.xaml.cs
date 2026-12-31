@@ -27,7 +27,25 @@ public class App : Application
             var ladderApp = new LadderApp(dbPath, files: files,
                 reminderScheduler: new Platforms.Android.AndroidReminderScheduler(ctx),
                 notifier: new Platforms.Android.AndroidNotifier(ctx));
-            try { ladderApp.ReminderSync.RebuildAll(); } catch { }
+            try
+            {
+                ladderApp.ReminderSync.RebuildAll();
+                var missedCount = ladderApp.ReminderSync.LastMissed.Count;
+                if (missedCount > 0)
+                {
+                    MainThread.BeginInvokeOnMainThread(async () =>
+                    {
+                        try
+                        {
+                            await Task.Delay(600);
+                            if (MainPage is not null)
+                                await MainPage.DisplayAlert("有错过的提醒", $"有 {missedCount} 条提醒在应用未运行时到点了。请到任务列表查看。", "知道了");
+                        }
+                        catch { }
+                    });
+                }
+            }
+            catch { }
 #else
             var ladderApp = new LadderApp(dbPath, files: files);
 #endif

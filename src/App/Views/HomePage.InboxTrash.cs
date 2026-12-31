@@ -162,7 +162,8 @@ public partial class HomePage
                 int pending = _app.Repository.ListReminders().Count(r => r.Status == ReminderStatus.Pending);
                 await DisplayAlert("提醒状态",
                     $"已登记未触发提醒：{pending} 条\n" +
-                    "若系统未弹通知，请在系统设置 → 应用 → Project-Ladder 中允许通知，并关闭电池优化（部分厂商需允许自启动/后台运行）。",
+                    "若系统未弹通知，请在系统设置 → 应用 → Project-Ladder 中允许通知，并关闭电池优化（部分厂商需允许自启动/后台运行）。\n" +
+                    $"当前设备时区：{TimeZoneInfo.Local.Id}；任务按各自记录的时间显示与提醒，时区变更后请在编辑页重新确认提醒时间。",
                     "知道了");
             }
             catch (Exception ex) { await DisplayAlert("提醒状态", ex.Message, "知道了"); }

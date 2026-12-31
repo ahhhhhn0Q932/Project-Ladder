@@ -91,9 +91,14 @@ public sealed class ReminderService
 
     public void OnTaskRestoredOrReopened(string taskId) => SyncForTask(taskId);
 
-    /// <summary>启动或开机后：用当前任务表数据重建所有未过期提醒（通知标题使用任务标题而非 Id），并清理孤儿/过期提醒。</summary>
+    /// <summary>最近一次 RebuildAll 发现的“已错过”提醒。</summary>
+    public IReadOnlyList<Reminder> LastMissed { get; private set; } = Array.Empty<Reminder>();
+
+    /// <summary>启动或开机后：用当前任务表数据重建所有未过期提醒（通知标题使用任务标题而非 Id），并清理孤儿/过期提醒。
+    /// 有效任务但提醒时间已过的 Pending 记录不静默丢弃，而是标记为已触发并记入 LastMissed。</summary>
     public int RebuildAll()
     {
+        var missed = new List<Reminder>();
         var pending = _repo.ListReminders()
             .Where(r => r.Status == ReminderStatus.Pending)
             .ToList();
@@ -111,7 +116,19 @@ public sealed class ReminderService
 
             if (!ok)
             {
-                CancelReminderRecord(r);
+                if (task is not null && task.Status == TaskStatus.Open && task.RemindAt is { } ra
+                    && ra == r.TriggerAt && r.TriggerAt <= _clock.UtcNow)
+                {
+                    r.Status = ReminderStatus.Fired;
+                    r.UpdatedAt = _clock.UtcNow;
+                    r.Version = _repo.CurrentVersion() + 1;
+                    _repo.UpdateReminder(r);
+                    missed.Add(r);
+                }
+                else
+                {
+                    CancelReminderRecord(r);
+                }
                 continue;
             }
 
@@ -128,6 +145,7 @@ public sealed class ReminderService
                 SyncForTask(t.Id);
             }
         }
+        LastMissed = missed;
         return rebuilt;
     }
 

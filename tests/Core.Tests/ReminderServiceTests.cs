@@ -175,3 +175,48 @@ public class ReminderServiceTests
         Assert.Single(notif.Sent);
     }
 }
+
+
+public class MissedReminderTests
+{
+    private sealed class Clock : IClock
+    {
+        public DateTimeOffset UtcNow { get; set; } = new(2026, 12, 31, 8, 0, 0, TimeSpan.Zero);
+    }
+
+    private sealed class FakeScheduler : IReminderScheduler
+    {
+        public List<string> Scheduled { get; } = new();
+        public List<string> Cancelled { get; } = new();
+        public string Schedule(Reminder reminder, TaskItem task) { Scheduled.Add(reminder.Id); return reminder.Id; }
+        public void Cancel(string handle) => Cancelled.Add(handle);
+        public int RebuildAll(IReadOnlyList<Reminder> pending) => pending.Count;
+    }
+
+    private sealed class FakeNotifier : INotifier
+    {
+        public void Notify(string taskId, string title, string text) { }
+        public void Dismiss(string taskId) { }
+    }
+
+    [Fact]
+    public void RebuildAll_RecordsMissedReminders_InsteadOfCancelling()
+    {
+        var repo = new FakeRepository();
+        var clock = new Clock();
+        var tasks = new TaskService(repo, clock);
+        var scheduler = new FakeScheduler();
+        var service = new ReminderService(repo, clock, scheduler, new FakeNotifier());
+
+        var task = tasks.Add(new TaskItem { Title = "过期提醒任务", RemindAt = clock.UtcNow.AddMinutes(-30), TimeZoneId = "UTC" });
+        repo.InsertReminder(new Reminder { TaskId = task.Id, TriggerAt = task.RemindAt!.Value, Status = ReminderStatus.Pending });
+
+        int rebuilt = service.RebuildAll();
+
+        Assert.Equal(0, rebuilt);
+        var missed = Assert.Single(service.LastMissed);
+        Assert.Equal(task.Id, missed.TaskId);
+        Assert.Equal(ReminderStatus.Fired, missed.Status);
+        Assert.Empty(scheduler.Cancelled);
+    }
+}
