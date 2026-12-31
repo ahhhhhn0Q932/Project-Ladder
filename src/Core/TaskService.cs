@@ -1,7 +1,7 @@
 namespace ProjectLadder.Core;
 
 /// <summary>任务用例层：所有新增/编辑/完成/删除/恢复都经这里校验并写变更日志。UI、导入、AI 接口共用。</summary>
-public sealed class TaskService
+public sealed partial class TaskService
 {
     private readonly ITaskRepository _repo;
     private readonly IClock _clock;

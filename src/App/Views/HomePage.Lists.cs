@@ -271,6 +271,12 @@ public partial class HomePage
         {
             if (row.BindingContext is not TaskRowViewModel item) return;
             UiKit.Pulse(check);
+            var rowTask = _app.Tasks.Get(item.Id);
+            if (rowTask is { Status: ProjectLadder.Core.TaskStatus.Open, RepeatRule: not null })
+            {
+                if (await CompleteWithRepeatPromptAsync(item.Id)) { _tasksVm.Load(); refresh(); }
+                return;
+            }
             try
             {
                 _tasksVm.ToggleDone(item.Id);
@@ -425,15 +431,10 @@ public partial class HomePage
                     MinimumHeightRequest = 30, Padding = 0, CornerRadius = 15,
                     BackgroundColor = Colors.Transparent, TextColor = ThemeColors.Muted(IsLight), BorderWidth = 0,
                 };
-                check.Clicked += (_, _) =>
+                check.Clicked += async (_, _) =>
                 {
                     UiKit.Pulse(check);
-                    try
-                    {
-                        _quadrantVm.Complete(captured.Id);
-                        try { _app.ReminderSync.OnTaskCompleted(captured.Id); } catch { }
-                    }
-                    catch (PredecessorNotDoneException) { DisplayAlert("等待前置", "前置任务尚未完成。", "知道了"); }
+                    await CompleteWithRepeatPromptAsync(captured.Id);
                     _quadrantVm.Load();
                     RebuildContent(QuadrantTab);
                 };
@@ -463,8 +464,7 @@ public partial class HomePage
                     var choice = await DisplayActionSheet(captured.Title, "取消", null, "调整重要性", "完成");
                     if (choice == "完成")
                     {
-                        try { _quadrantVm.Complete(captured.Id); try { _app.ReminderSync.OnTaskCompleted(captured.Id); } catch { } }
-                        catch (PredecessorNotDoneException) { DisplayAlert("等待前置", "前置任务尚未完成。", "知道了"); }
+                        await CompleteWithRepeatPromptAsync(captured.Id);
                         _quadrantVm.Load();
                         RebuildContent(QuadrantTab);
                     }
