@@ -60,6 +60,12 @@ public sealed class GroupFilterOption
     public string? GroupId { get; init; }
     public string Label { get; init; } = string.Empty;
     public HomeFilterKind Kind { get; init; }
+
+    /// <summary>分组图标（emoji/字符，可空）。仅展示用。</summary>
+    public string? Icon { get; init; }
+
+    /// <summary>分组强调色（#RRGGBB，可空）。仅展示用。</summary>
+    public string? Color { get; init; }
 }
 
 /// <summary>主页任务列表 ViewModel：筛选、搜索、完成、移入回收站、收集箱未整理计数。</summary>
@@ -148,7 +154,10 @@ public sealed class TasksViewModel : ObservableObject
             new() { Kind = HomeFilterKind.Completed, Label = "已完成" },
             new() { Kind = HomeFilterKind.Ungrouped, Label = "无分组" },
         };
-        filterList.AddRange(groups.Select(g => new GroupFilterOption { Kind = HomeFilterKind.Group, GroupId = g.Id, Label = g.Name }));
+        filterList.AddRange(groups.Select(g => new GroupFilterOption
+        {
+            Kind = HomeFilterKind.Group, GroupId = g.Id, Label = g.Name, Icon = g.Icon, Color = g.Color,
+        }));
         ReplaceItems(Filters, filterList);
 
         var query = new TaskQuery { Status = TaskStatus.Open, IncludeInbox = false };

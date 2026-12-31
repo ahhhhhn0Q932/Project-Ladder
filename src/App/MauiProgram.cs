@@ -9,6 +9,19 @@ public static class MauiProgram
     public static MauiApp CreateMauiApp()
     {
         var builder = MauiApp.CreateBuilder();
+#if ANDROID
+        // 去掉 Android Entry/Editor 默认下划线，交由外层圆角玻璃卡片承担输入框外观。
+        Microsoft.Maui.Handlers.EntryHandler.Mapper.AppendToMapping("NoUnderline", (handler, view) =>
+        {
+            handler.PlatformView.Background = null;
+            handler.PlatformView.SetBackgroundColor(global::Android.Graphics.Color.Transparent);
+        });
+        Microsoft.Maui.Handlers.EditorHandler.Mapper.AppendToMapping("NoUnderline", (handler, view) =>
+        {
+            handler.PlatformView.Background = null;
+            handler.PlatformView.SetBackgroundColor(global::Android.Graphics.Color.Transparent);
+        });
+#endif
         builder
             .UseMauiApp<App>()
             .ConfigureFonts(fonts =>

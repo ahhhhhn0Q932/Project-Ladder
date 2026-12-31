@@ -11,6 +11,9 @@ public sealed class Group
     /// <summary>颜色仅为辅助展示；界面必须同时显示分组名。</summary>
     public string? Color { get; set; }
 
+    /// <summary>分组图标（emoji 或短字符，可空）；与颜色一起用于在列表中辨识分组。</summary>
+    public string? Icon { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public long Version { get; set; } = 1;

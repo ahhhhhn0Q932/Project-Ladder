@@ -31,7 +31,12 @@ public partial class HomePage
 
         var stack = new VerticalStackLayout { Padding = new Thickness(16, 10, 16, 24), Spacing = 16 };
         var pageRoot = new Grid();
-        pageRoot.Children.Add(new ScrollView { Content = stack });
+        pageRoot.Children.Add(new ScrollView
+        {
+            Content = stack,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Never,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Never,
+        });
         page.Content = pageRoot;
 
         // ---- 标题输入（顶部大输入框，MS ToDo 风格，无外框标签） ----
@@ -41,13 +46,12 @@ public partial class HomePage
             Placeholder = "添加任务",
             PlaceholderColor = ThemeColors.Muted(IsLight),
             TextColor = ThemeColors.Text(IsLight),
-            BackgroundColor = ThemeColors.Card(IsLight),
+            BackgroundColor = Colors.Transparent,
             FontSize = 17,
             MinimumHeightRequest = 50,
             ClearButtonVisibility = ClearButtonVisibility.WhileEditing,
         };
-        var titleCard = UiKit.GlassCard(ThemeColors.Card(IsLight), ThemeColors.GlassStroke(IsLight), IsLight, 16, 6);
-        titleCard.Content = titleEntry;
+        var titleCard = GlassInput(titleEntry, 16, 6, 4);
         stack.Children.Add(titleCard);
 
         // ---- 重要性选择：四个胶囊分段按钮（替代长 Picker） ----
@@ -266,7 +270,7 @@ public partial class HomePage
             Placeholder = "备注（可选）",
             PlaceholderColor = ThemeColors.Muted(IsLight),
             TextColor = ThemeColors.Text(IsLight),
-            BackgroundColor = ThemeColors.Card(IsLight),
+            BackgroundColor = Colors.Transparent,
             HeightRequest = 100, FontSize = 14,
         };
         var morePanel = new VerticalStackLayout { Spacing = 10, IsVisible = false };
@@ -301,8 +305,7 @@ public partial class HomePage
         var groupCard = UiKit.GlassCard(ThemeColors.Card(IsLight), ThemeColors.GlassStroke(IsLight), IsLight, 16, 6);
         groupCard.Content = groupRow;
         morePanel.Children.Add(groupCard);
-        var notesCard = UiKit.GlassCard(ThemeColors.Card(IsLight), ThemeColors.GlassStroke(IsLight), IsLight, 16, 6);
-        notesCard.Content = notesEditor;
+        var notesCard = GlassInput(notesEditor, 16, 4, 6);
         morePanel.Children.Add(notesCard);
         stack.Children.Add(morePanel);
 

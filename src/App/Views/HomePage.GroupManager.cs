@@ -25,7 +25,7 @@ public partial class HomePage
             Placeholder = "新分组名称",
             PlaceholderColor = ThemeColors.Muted(IsLight),
             TextColor = ThemeColors.Text(IsLight),
-            BackgroundColor = ThemeColors.Card(IsLight),
+            BackgroundColor = Colors.Transparent,
             FontSize = 14,
         };
         var addBtn = MakePrimaryButton("新建");
@@ -43,17 +43,39 @@ public partial class HomePage
             foreach (var g in groups)
             {
                 var card = UiKit.GlassCard(ThemeColors.Card(IsLight), ThemeColors.GlassStroke(IsLight), IsLight, 16, 10);
+                var gColor = ParseGroupColor(g.Color);
                 var row = new Grid
                 {
-                    ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) },
+                    ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto) },
                     ColumnSpacing = 6,
                 };
+                var badge = new Border
+                {
+                    StrokeThickness = 0,
+                    StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 11 },
+                    WidthRequest = 34, HeightRequest = 34,
+                    BackgroundColor = gColor.WithAlpha(0.20f),
+                    Content = new Label
+                    {
+                        Text = string.IsNullOrWhiteSpace(g.Icon) ? "•" : g.Icon, FontSize = 15,
+                        TextColor = gColor, HorizontalTextAlignment = TextAlignment.Center, VerticalTextAlignment = TextAlignment.Center,
+                    },
+                };
+                row.Add(badge);
                 var nameLabel = new Label
                 {
                     Text = g.Name, FontSize = 15, TextColor = ThemeColors.Text(IsLight),
                     VerticalTextAlignment = TextAlignment.Center,
                 };
-                row.Add(nameLabel);
+                row.Add(nameLabel, 1);
+                var styleBtn = MakeGhostButton("样式");
+                styleBtn.Clicked += async (_, _) =>
+                {
+                    await ShowGroupStyleAsync(g.Id);
+                    RenderGroups();
+                    RebuildContent(_currentTab);
+                };
+                row.Add(styleBtn, 2);
                 var renameBtn = MakeGhostButton("重命名");
                 renameBtn.Clicked += async (_, _) =>
                 {
@@ -62,7 +84,7 @@ public partial class HomePage
                     try { _app.RenameGroup(g.Id, name.Trim()); RenderGroups(); RebuildContent(_currentTab); }
                     catch (Exception ex) { await page.DisplayAlert("无法重命名", ex.Message, "知道了"); }
                 };
-                row.Add(renameBtn, 1);
+                row.Add(renameBtn, 3);
                 var delBtn = MakeGhostButton("删除");
                 delBtn.TextColor = Color.FromArgb(IsLight ? "#C72525" : "#F87171");
                 delBtn.Clicked += async (_, _) =>
@@ -73,25 +95,36 @@ public partial class HomePage
                     RenderGroups();
                     RebuildContent(_currentTab);
                 };
-                row.Add(delBtn, 2);
+                row.Add(delBtn, 4);
                 card.Content = row;
                 list.Children.Add(card);
             }
         }
 
-        addBtn.Clicked += (_, _) =>
+        addBtn.Clicked += async (_, _) =>
         {
             var name = (newName.Text ?? string.Empty).Trim();
             if (name.Length == 0) return;
-            try { _app.AddGroup(name); newName.Text = string.Empty; RenderGroups(); }
-            catch (Exception ex) { page.DisplayAlert("无法创建", ex.Message, "知道了"); }
+            try
+            {
+                // 新建分组时打开带图标/颜色选择的弹层，而不是裸名称。
+                await ShowGroupCreateAsync();
+                newName.Text = string.Empty;
+                RenderGroups();
+            }
+            catch (Exception ex) { await page.DisplayAlert("无法创建", ex.Message, "知道了"); }
         };
-        addRow.Add(newName);
+        addRow.Add(GlassInput(newName, 16, 4, 2));
         addRow.Add(addBtn, 1);
         stack.Children.Add(addRow);
         stack.Children.Add(list);
         RenderGroups();
-        page.Content = new ScrollView { Content = stack };
+        page.Content = new ScrollView
+        {
+            Content = stack,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Never,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Never,
+        };
         await Navigation.PushAsync(page);
     }
 }

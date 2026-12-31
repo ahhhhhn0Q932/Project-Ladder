@@ -204,7 +204,12 @@ public partial class HomePage
         drawer.MaximumHeightRequest = Math.Max(240, screenHeightDp * 0.72);
         drawer.Padding = new Thickness(18);
         var inner = new VerticalStackLayout { Spacing = 10 };
-        drawer.Content = new ScrollView { Content = inner };
+        drawer.Content = new ScrollView
+        {
+            Content = inner,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Never,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Never,
+        };
         inner.Children.Add(new Label
         {
             Text = "随手收集", FontSize = 18, FontAttributes = FontAttributes.Bold,
@@ -213,11 +218,11 @@ public partial class HomePage
         var input = new Editor
         {
             Placeholder = "每行一条，空行会自动跳过", Text = _inboxVm.InputText,
-            HeightRequest = 92, BackgroundColor = ThemeColors.Input(IsLight),
+            HeightRequest = 92, BackgroundColor = Colors.Transparent,
             TextColor = ThemeColors.Text(IsLight), PlaceholderColor = ThemeColors.Muted(IsLight),
         };
         input.TextChanged += (_, e) => _inboxVm.InputText = e.NewTextValue ?? string.Empty;
-        inner.Children.Add(input);
+        inner.Children.Add(GlassInput(input, 16, 4, 6));
         var feedback = MutedLabel("保存后可以继续输入。", false);
         inner.Children.Add(feedback);
         var actions = new Grid

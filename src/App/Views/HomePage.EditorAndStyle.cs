@@ -49,6 +49,20 @@ public partial class HomePage
     private static string FormatDateForEntry(DateTimeOffset? value, string? tz)
         => value is null ? string.Empty : TimeUtil.InZone(value.Value, tz ?? TimeZoneInfo.Local.Id).ToString("yyyy-MM-dd HH:mm");
 
+    /// <summary>把输入控件放进圆角玻璃卡片：去掉控件自身底色和 Android 默认下划线。</summary>
+    private Border GlassInput(View input, double radius = 14, double horizontal = 6, double vertical = 2)
+    {
+        if (input is InputView iv)
+        {
+            iv.BackgroundColor = Colors.Transparent;
+        }
+        input.BackgroundColor = Colors.Transparent;
+        var card = UiKit.GlassCard(ThemeColors.CardStrong(IsLight), ThemeColors.GlassStroke(IsLight), IsLight, radius, 0);
+        card.Padding = new Thickness(horizontal + 10, vertical, horizontal, vertical);
+        card.Content = input;
+        return card;
+    }
+
     private static View Pad(View v)
     {
         v.Margin = new Thickness(0, 0, 8, 4);

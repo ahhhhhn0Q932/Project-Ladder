@@ -158,7 +158,7 @@ public sealed class SqliteTaskRepository : ITaskRepository
     {
         using var connection = _db.Open();
         using var cmd = connection.CreateCommand();
-        cmd.CommandText = "SELECT id, name, sort_order, color, created_at, updated_at, version FROM groups ORDER BY sort_order, created_at;";
+        cmd.CommandText = "SELECT id, name, sort_order, color, icon, created_at, updated_at, version FROM groups ORDER BY sort_order, created_at;";
         var list = new List<Group>();
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
@@ -173,7 +173,7 @@ public sealed class SqliteTaskRepository : ITaskRepository
     {
         using var connection = _db.Open();
         using var cmd = connection.CreateCommand();
-        cmd.CommandText = "SELECT id, name, sort_order, color, created_at, updated_at, version FROM groups WHERE id = $id;";
+        cmd.CommandText = "SELECT id, name, sort_order, color, icon, created_at, updated_at, version FROM groups WHERE id = $id;";
         cmd.Parameters.AddWithValue("$id", id);
         using var reader = cmd.ExecuteReader();
         return reader.Read() ? ReadGroup(reader) : null;
@@ -184,8 +184,8 @@ public sealed class SqliteTaskRepository : ITaskRepository
         using var connection = _db.Open();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """
-            INSERT INTO groups (id, name, sort_order, color, created_at, updated_at, version)
-            VALUES ($id, $name, $sort_order, $color, $created_at, $updated_at, $version);
+            INSERT INTO groups (id, name, sort_order, color, icon, created_at, updated_at, version)
+            VALUES ($id, $name, $sort_order, $color, $icon, $created_at, $updated_at, $version);
             """;
         BindGroup(cmd, group);
         cmd.ExecuteNonQuery();
@@ -196,7 +196,7 @@ public sealed class SqliteTaskRepository : ITaskRepository
         using var connection = _db.Open();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """
-            UPDATE groups SET name = $name, sort_order = $sort_order, color = $color, updated_at = $updated_at, version = $version
+            UPDATE groups SET name = $name, sort_order = $sort_order, color = $color, icon = $icon, updated_at = $updated_at, version = $version
             WHERE id = $id;
             """;
         BindGroup(cmd, group);
@@ -421,9 +421,10 @@ public sealed class SqliteTaskRepository : ITaskRepository
         Name = reader.GetString(1),
         SortOrder = reader.GetInt32(2),
         Color = reader.IsDBNull(3) ? null : reader.GetString(3),
-        CreatedAt = TimeUtil.FromDb(reader.GetString(4))!.Value,
-        UpdatedAt = TimeUtil.FromDb(reader.GetString(5))!.Value,
-        Version = reader.GetInt64(6),
+        Icon = reader.IsDBNull(4) ? null : reader.GetString(4),
+        CreatedAt = TimeUtil.FromDb(reader.GetString(5))!.Value,
+        UpdatedAt = TimeUtil.FromDb(reader.GetString(6))!.Value,
+        Version = reader.GetInt64(7),
     };
 
     private static void BindTask(SqliteCommand cmd, TaskItem task)
@@ -458,6 +459,7 @@ public sealed class SqliteTaskRepository : ITaskRepository
         cmd.Parameters.AddWithValue("$name", group.Name);
         cmd.Parameters.AddWithValue("$sort_order", group.SortOrder);
         cmd.Parameters.AddWithValue("$color", (object?)group.Color ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$icon", (object?)group.Icon ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$created_at", TimeUtil.ToDbRequired(group.CreatedAt));
         cmd.Parameters.AddWithValue("$updated_at", TimeUtil.ToDbRequired(group.UpdatedAt));
         cmd.Parameters.AddWithValue("$version", group.Version);

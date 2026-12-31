@@ -17,8 +17,10 @@ public partial class HomePage
             ? new TimeSpan(currentLocal.Hour, currentLocal.Minute, 0)
             : new TimeSpan(18, 0, 0);
 
-        var overlay = new Grid { BackgroundColor = Color.FromRgba(0, 0, 0, 0.5) };
-        var card = UiKit.GlassCard(ThemeColors.CardStrong(IsLight), ThemeColors.GlassStroke(IsLight), IsLight, 22, 16);
+        // 半透明玻璃弹层叠在编辑页上会互相透出导致看不清，这里改成完全不透明的实色卡片。
+        var overlay = new Grid { BackgroundColor = Color.FromRgba(0, 0, 0, 0.72) };
+        var cardFill = IsLight ? Color.FromArgb("#FFFFFF") : Color.FromArgb("#1B1F24");
+        var card = UiKit.GlassCard(cardFill, ThemeColors.Border(IsLight), IsLight, 22, 16);
         card.VerticalOptions = LayoutOptions.Center;
         card.Margin = new Thickness(20, 0);
         card.Shadow = UiKit.GlassShadow(IsLight, elevated: true);
@@ -135,7 +137,7 @@ public partial class HomePage
         {
             Time = selectedTime,
             TextColor = ThemeColors.Text(IsLight),
-            BackgroundColor = ThemeColors.Input(IsLight),
+            BackgroundColor = IsLight ? Color.FromArgb("#F1F3F5") : Color.FromArgb("#2A3038"),
             FontSize = 14,
             HorizontalOptions = LayoutOptions.End,
         };

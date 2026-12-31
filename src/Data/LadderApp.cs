@@ -51,9 +51,9 @@ public sealed class LadderApp : IDisposable
     public INotifier Notifier { get; }
     public IFilePicker Files { get; }
 
-    public Group AddGroup(string name, string? color = null)
+    public Group AddGroup(string name, string? color = null, string? icon = null)
     {
-        var group = new Group { Name = name.Trim(), Color = color, CreatedAt = Clock.UtcNow, UpdatedAt = Clock.UtcNow };
+        var group = new Group { Name = name.Trim(), Color = color, Icon = icon, CreatedAt = Clock.UtcNow, UpdatedAt = Clock.UtcNow };
         var errors = TaskValidator.Validate(group);
         if (errors.Count > 0)
         {
@@ -63,6 +63,19 @@ public sealed class LadderApp : IDisposable
         group.Version = Repository.CurrentVersion() + 1;
         Repository.InsertGroup(group);
         Repository.AppendChange("group", group.Id, "create", null, group.Version);
+        return group;
+    }
+
+    /// <summary>更新分组的外观（颜色/图标）与名称，保持版本号递增。</summary>
+    public Group UpdateGroupAppearance(string id, string? color, string? icon)
+    {
+        var group = Repository.GetGroup(id) ?? throw new ValidationException(new[] { $"分组不存在：{id}。" });
+        group.Color = color;
+        group.Icon = icon;
+        group.UpdatedAt = Clock.UtcNow;
+        group.Version = Repository.CurrentVersion() + 1;
+        Repository.UpdateGroup(group);
+        Repository.AppendChange("group", group.Id, "update", null, group.Version);
         return group;
     }
 

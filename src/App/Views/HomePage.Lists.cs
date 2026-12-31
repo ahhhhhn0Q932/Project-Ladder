@@ -62,7 +62,7 @@ public partial class HomePage
             Text = _tasksVm.SearchText, Placeholder = "搜索标题或笔记", ReturnType = ReturnType.Search,
             ClearButtonVisibility = ClearButtonVisibility.WhileEditing,
             TextColor = ThemeColors.Text(IsLight), PlaceholderColor = ThemeColors.Muted(IsLight),
-            BackgroundColor = ThemeColors.Input(IsLight), FontSize = 14, MinimumHeightRequest = 44,
+            BackgroundColor = Colors.Transparent, FontSize = 14, MinimumHeightRequest = 44,
         };
         var add = MakePrimaryButton("＋ 新建");
         add.Clicked += async (_, _) =>
@@ -70,7 +70,7 @@ public partial class HomePage
             UiKit.Pulse(add);
             await ShowTaskEditorAsync(null);
         };
-        searchRow.Add(search);
+        searchRow.Add(GlassInput(search, 16, 4, 2));
         searchRow.Add(add, 1);
         panel.Add(searchRow);
 
@@ -78,6 +78,8 @@ public partial class HomePage
         {
             IsGrouped = true, SelectionMode = SelectionMode.None,
             GroupHeaderTemplate = new DataTemplate(BuildDateHeader),
+            VerticalScrollBarVisibility = ScrollBarVisibility.Never,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Never,
         };
         var empty = new Label
         {
@@ -105,31 +107,79 @@ public partial class HomePage
             UpdateResults();
         };
 
-        var filters = new HorizontalStackLayout { Spacing = 6 };
-        var chips = new List<(GroupFilterOption Option, Button Chip)>();
+        // 分组条：竖向卡片（图标 + 名称 + 强调色），比纯文字胶囊更易辨识。
+        var filters = new HorizontalStackLayout { Spacing = 8 };
+        var chips = new List<(GroupFilterOption Option, Border Card, Label Name, Border IconBadge, Label IconLabel)>();
         void UpdateFilters()
         {
-            foreach (var (option, chip) in chips)
+            foreach (var item in chips)
             {
+                var option = item.Option;
                 var active = _tasksVm.CurrentKind == option.Kind && _tasksVm.CurrentGroupId == option.GroupId;
-                chip.BackgroundColor = active ? ThemeColors.Selected(IsLight) : ThemeColors.Card(IsLight);
-                chip.TextColor = active ? ThemeColors.AccentText(IsLight) : ThemeColors.Text(IsLight);
-                chip.FontAttributes = active ? FontAttributes.Bold : FontAttributes.None;
+                var accent = ParseGroupColor(option.Color);
+                item.Card.BackgroundColor = active ? accent.WithAlpha(IsLight ? 0.16f : 0.22f) : ThemeColors.Card(IsLight);
+                item.Card.Stroke = active ? accent : ThemeColors.GlassStroke(IsLight);
+                item.IconBadge.BackgroundColor = accent.WithAlpha(IsLight ? 0.18f : 0.24f);
+                item.IconLabel.TextColor = accent;
+                item.Name.TextColor = active ? ThemeColors.Text(IsLight) : ThemeColors.Text(IsLight);
+                item.Name.FontAttributes = active ? FontAttributes.Bold : FontAttributes.None;
             }
         }
         foreach (var option in _tasksVm.Filters)
         {
-            var chip = MakeGhostButton(option.Label);
-            chip.CornerRadius = 18;
-            chip.Clicked += (_, _) =>
+            var accent = ParseGroupColor(option.Color);
+            var iconText = string.IsNullOrWhiteSpace(option.Icon) ? DefaultFilterIcon(option.Kind) : option.Icon;
+            // 只有分组卡片使用竖向样式；固定筛选也保持一致高度便于对齐。
+            var card = new Border
             {
-                UiKit.Pulse(chip);
-                _tasksVm.SelectFilter(option);
+                StrokeThickness = 1,
+                StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 14 },
+                Padding = new Thickness(10, 8),
+                BackgroundColor = ThemeColors.Card(IsLight),
+                Stroke = ThemeColors.GlassStroke(IsLight),
+                Shadow = UiKit.GlassShadow(IsLight),
+                WidthRequest = 78,
+            };
+            var content = new VerticalStackLayout { Spacing = 4, HorizontalOptions = LayoutOptions.Center };
+            var badge = new Border
+            {
+                StrokeThickness = 0,
+                StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 10 },
+                WidthRequest = 30, HeightRequest = 30,
+                HorizontalOptions = LayoutOptions.Center,
+                BackgroundColor = accent.WithAlpha(IsLight ? 0.18f : 0.24f),
+                Content = new Label
+                {
+                    Text = iconText, FontSize = 15,
+                    TextColor = accent,
+                    HorizontalTextAlignment = TextAlignment.Center,
+                    VerticalTextAlignment = TextAlignment.Center,
+                },
+            };
+            var iconLabel = (Label)badge.Content;
+            var name = new Label
+            {
+                Text = option.Label, FontSize = 12,
+                HorizontalTextAlignment = TextAlignment.Center,
+                LineBreakMode = LineBreakMode.TailTruncation,
+                MaxLines = 1,
+                TextColor = ThemeColors.Text(IsLight),
+            };
+            content.Children.Add(badge);
+            content.Children.Add(name);
+            card.Content = content;
+            var captured = option;
+            var tap = new TapGestureRecognizer();
+            tap.Tapped += (_, _) =>
+            {
+                UiKit.Pulse(card);
+                _tasksVm.SelectFilter(captured);
                 UpdateFilters();
                 UpdateResults();
             };
-            chips.Add((option, chip));
-            filters.Children.Add(chip);
+            card.GestureRecognizers.Add(tap);
+            chips.Add((option, card, name, badge, iconLabel));
+            filters.Children.Add(card);
         }
         var manageBtn = MakeGhostButton("分组 ⚙");
         manageBtn.CornerRadius = 18;
@@ -144,7 +194,12 @@ public partial class HomePage
             ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) },
             ColumnSpacing = 6,
         };
-        filterRow.Add(new ScrollView { Content = filters, Orientation = ScrollOrientation.Horizontal });
+        filterRow.Add(new ScrollView
+        {
+            Content = filters, Orientation = ScrollOrientation.Horizontal,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Never,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Never,
+        });
         filterRow.Add(manageBtn, 1);
         panel.Add(filterRow, 0, 1);
         panel.Add(list, 0, 2);

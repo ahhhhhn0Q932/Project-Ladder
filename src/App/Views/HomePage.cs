@@ -50,7 +50,11 @@ public partial class HomePage : ContentPage
     };
     private readonly ContentView _body = new() { Margin = new Thickness(16, 0) };
     private readonly VerticalStackLayout _contentArea = new() { Spacing = 12 };
-    private readonly ScrollView _scroll = new();
+    private readonly ScrollView _scroll = new()
+    {
+        VerticalScrollBarVisibility = ScrollBarVisibility.Never,
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Never,
+    };
     private readonly Border _nav = new()
     {
         StrokeThickness = 1,
@@ -60,6 +64,8 @@ public partial class HomePage : ContentPage
     };
     private readonly Dictionary<string, Button> _tabs = new();
     private Grid? _inboxOverlay;
+    private Grid? _sidebarOverlay;
+    private Button _sidebarButton = new();
     private bool IsLight { get; set; }
     private bool _animateNextBuild;
     private bool _hasAppeared;
@@ -108,8 +114,20 @@ public partial class HomePage : ContentPage
 
         var topBar = new Grid
         {
-            Padding = new Thickness(18, 12, 16, 12),
-            ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) },
+            Padding = new Thickness(12, 12, 16, 12),
+            ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) },
+            ColumnSpacing = 6,
+        };
+        _sidebarButton = new Button
+        {
+            Text = "☰", FontSize = 18, BackgroundColor = Colors.Transparent,
+            TextColor = ThemeColors.Text(IsLight), WidthRequest = 44, HeightRequest = 44, Padding = 0,
+            BorderWidth = 0, CornerRadius = 22,
+        };
+        _sidebarButton.Clicked += (_, _) =>
+        {
+            UiKit.Pulse(_sidebarButton);
+            OpenSidebar();
         };
         var heading = new VerticalStackLayout { Spacing = 2, VerticalOptions = LayoutOptions.Center };
         heading.Children.Add(_headerTitle);
@@ -120,8 +138,9 @@ public partial class HomePage : ContentPage
             OpenInboxDrawer();
             await Task.CompletedTask;
         };
-        topBar.Add(heading);
-        topBar.Add(_capture, 1);
+        topBar.Add(_sidebarButton, 0);
+        topBar.Add(heading, 1);
+        topBar.Add(_capture, 2);
         _root.Add(topBar);
 
         _scroll.Content = _contentArea;
@@ -172,6 +191,7 @@ public partial class HomePage : ContentPage
         _glowB.Background = ThemeColors.Glow(Color.FromArgb(IsLight ? "#6E8BF5" : "#3D6BE0"), IsLight);
         _headerTitle.TextColor = ThemeColors.Text(IsLight);
         _inboxSummaryLabel.TextColor = ThemeColors.Muted(IsLight);
+        _sidebarButton.TextColor = ThemeColors.Text(IsLight);
         _capture.BackgroundColor = ThemeColors.CardStrong(IsLight);
         _capture.TextColor = ThemeColors.AccentText(IsLight);
         _capture.BorderColor = ThemeColors.Border(IsLight);

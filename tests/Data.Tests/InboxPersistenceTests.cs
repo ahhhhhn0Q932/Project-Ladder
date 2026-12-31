@@ -14,7 +14,7 @@ public class InboxPersistenceTests
         using var tmp = new TempDb();
         using (var conn = tmp.App.Database.Open())
         {
-            Assert.Equal(2, LadderDatabase.CurrentSchemaVersion(conn));
+            Assert.Equal(3, LadderDatabase.CurrentSchemaVersion(conn));
         }
 
         var item = tmp.App.Inbox.CaptureNote("旧点子想法", "Asia/Shanghai");
@@ -47,6 +47,7 @@ public class InboxPersistenceTests
             Exec("PRAGMA foreign_keys=OFF;");
             Exec("DROP INDEX IF EXISTS ix_tasks_inbox;");
             Exec("ALTER TABLE tasks DROP COLUMN inbox_state;");
+            Exec("ALTER TABLE groups DROP COLUMN icon;");
             Exec("PRAGMA user_version = 1;");
             tx.Commit();
         }

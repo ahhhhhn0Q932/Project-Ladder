@@ -77,7 +77,7 @@ public class PersistenceTests
     {
         using var tmp = new TempDb();
         using var conn = tmp.App.Database.Open();
-        Assert.Equal(2, LadderDatabase.CurrentSchemaVersion(conn));
+        Assert.Equal(3, LadderDatabase.CurrentSchemaVersion(conn));
         using var cmd = conn.CreateCommand();
         cmd.CommandText = "PRAGMA journal_mode;";
         Assert.Equal("wal", cmd.ExecuteScalar()?.ToString()!.ToLowerInvariant());

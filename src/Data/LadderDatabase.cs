@@ -142,6 +142,11 @@ public sealed class LadderDatabase : IDisposable
         ALTER TABLE tasks ADD COLUMN inbox_state INTEGER NOT NULL DEFAULT 0;
         CREATE INDEX IF NOT EXISTS ix_tasks_inbox ON tasks(inbox_state, status, created_at);
         """,
+
+        // v3：分组图标（emoji 或字符，可空；颜色复用已有 color 列）。老库原地升级。
+        """
+        ALTER TABLE groups ADD COLUMN icon TEXT NULL;
+        """,
     };
 
     public static int CurrentSchemaVersion(SqliteConnection connection)
