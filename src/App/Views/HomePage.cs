@@ -8,8 +8,8 @@ namespace ProjectLadder.App.Views;
 public partial class HomePage : ContentPage
 {
     private const string TaskTab = "tasks";
+    private const string CalendarTab = "calendar";
     private const string QuadrantTab = "quadrant";
-    private const string InboxTab = "inbox";
     private const string TrashTab = "trash";
     private const string SettingsTab = "settings";
     private string _currentTab = TaskTab;
@@ -146,8 +146,8 @@ public partial class HomePage : ContentPage
         _root.Add(_body, 0, 1);
 
         var bar = new Grid { ColumnSpacing = 2 };
-        foreach (var (key, label) in new[] { (TaskTab, "任务"), (QuadrantTab, "四象限"),
-                     (InboxTab, "收集箱"), (TrashTab, "回收站"), (SettingsTab, "设置") })
+        foreach (var (key, label) in new[] { (TaskTab, "任务"), (CalendarTab, "日历"), (QuadrantTab, "四象限"),
+                     (TrashTab, "回收站"), (SettingsTab, "设置") })
         {
             var button = new Button
             {
@@ -207,15 +207,9 @@ public partial class HomePage : ContentPage
         {
             case TaskTab: _tasksVm.Load(); break;
             case QuadrantTab: _quadrantVm.Load(); break;
-            case InboxTab: _inboxVm.Load(); break;
             case TrashTab: _trashVm.Load(); break;
         }
-        int count = _currentTab switch
-        {
-            TaskTab => _tasksVm.InboxCount,
-            InboxTab => _inboxVm.RemainingCount,
-            _ => _app.Inbox.CountInbox(),
-        };
+        int count = _app.Inbox.CountInbox();
         _inboxSummaryLabel.Text = count == 0 ? "收集箱是空的" : $"收集箱有 {count} 条待整理";
         StyleNavigation();
         RebuildContent(_currentTab);

@@ -95,12 +95,54 @@ public partial class HomePage
         }
 
         AddNavItem("我的任务", "☰", TaskTab);
+        AddNavItem("日历", "📅", CalendarTab);
         AddNavItem("四象限", "▦", QuadrantTab);
-        AddNavItem("收集箱", "📥", InboxTab);
         AddNavItem("回收站", "🗑", TrashTab);
         AddNavItem("设置", "⚙", SettingsTab);
 
         list.Children.Add(new BoxView { HeightRequest = 1, Color = ThemeColors.Border(IsLight), Margin = new Thickness(8, 8, 8, 8) });
+
+        // 收集箱：与分组同级展示（图标徽章 + 名称），点击打开收集抽屉
+        var inboxRow = new Border
+        {
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 14 },
+            Padding = new Thickness(10, 9),
+        };
+        var inboxGrid = new Grid
+        {
+            ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) },
+            ColumnSpacing = 10,
+        };
+        inboxGrid.Add(new Border
+        {
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 11 },
+            WidthRequest = 34, HeightRequest = 34,
+            BackgroundColor = ThemeColors.Brand.WithAlpha(0.20f),
+            Content = new Label
+            {
+                Text = "📥", FontSize = 15,
+                HorizontalTextAlignment = TextAlignment.Center,
+                VerticalTextAlignment = TextAlignment.Center,
+            },
+        });
+        inboxGrid.Add(new Label
+        {
+            Text = $"收集箱（{_app.Inbox.CountInbox()} 条未整理）", FontSize = 15,
+            TextColor = ThemeColors.Text(IsLight),
+            VerticalTextAlignment = TextAlignment.Center,
+        }, 1);
+        inboxRow.Content = inboxGrid;
+        var tapInbox = new TapGestureRecognizer();
+        tapInbox.Tapped += (_, _) =>
+        {
+            CloseSidebar();
+            OpenInboxDrawer();
+        };
+        inboxRow.GestureRecognizers.Add(tapInbox);
+        list.Children.Add(inboxRow);
+
         list.Children.Add(new Label
         {
             Text = "分组", FontSize = 12, FontAttributes = FontAttributes.Bold,

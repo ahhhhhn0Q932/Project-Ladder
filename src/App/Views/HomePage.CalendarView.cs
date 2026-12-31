@@ -10,8 +10,6 @@ public partial class HomePage
 {
     private DateOnly _calendarMonth = DateOnly.FromDateTime(DateTime.Today);
     private DateOnly _calendarSelected = DateOnly.FromDateTime(DateTime.Today);
-    private bool _taskViewIsCalendar;
-
     private void RenderCalendarView()
     {
         var root = new VerticalStackLayout { Spacing = 10 };

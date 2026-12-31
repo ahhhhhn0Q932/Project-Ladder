@@ -332,50 +332,11 @@ public partial class HomePage
         repeatBtn.Clicked += async (_, _) =>
         {
             UiKit.Pulse(repeatBtn);
-            var choice = await page.DisplayActionSheet("重复", "取消", "清除重复",
-                "每天", "每周", "每月", "每年");
-            if (choice is null or "取消") return;
-            if (choice == "清除重复")
-            {
-                repeatRule = null;
-                repeatLabel.Text = RepeatSummary(null);
-                repeatLabel.TextColor = ThemeColors.Muted(IsLight);
-                return;
-            }
-            switch (choice)
-            {
-                case "每天":
-                    repeatRule = new RepeatRule { Frequency = RepeatFrequency.Daily };
-                    break;
-                case "每周":
-                {
-                    var days = await PickWeekDaysAsync(page, repeatRule?.DaysOfWeek);
-                    if (days is null) return;
-                    repeatRule = new RepeatRule { Frequency = RepeatFrequency.Weekly, DaysOfWeek = days };
-                    break;
-                }
-                case "每月":
-                {
-                    var day = await page.DisplayPromptAsync("每月几号", "输入 1-31 的数字（留空=按到期日）", "确定", "取消", "1-31");
-                    if (day is null) return;
-                    int? dom = int.TryParse(day.Trim(), out var d) && d >= 1 && d <= 31 ? d : null;
-                    repeatRule = new RepeatRule { Frequency = RepeatFrequency.Monthly, DayOfMonth = dom };
-                    break;
-                }
-                case "每年":
-                {
-                    var month = await page.DisplayPromptAsync("每年几月", "输入 1-12（留空=按到期月）", "下一步", "取消", "1-12");
-                    if (month is null) return;
-                    int? mon = int.TryParse(month.Trim(), out var m) && m >= 1 && m <= 12 ? m : null;
-                    var day = await page.DisplayPromptAsync("每年几号", "输入 1-31（留空=按到期日）", "确定", "取消", "1-31");
-                    if (day is null) return;
-                    int? dom = int.TryParse(day.Trim(), out var d) && d >= 1 && d <= 31 ? d : null;
-                    repeatRule = new RepeatRule { Frequency = RepeatFrequency.Yearly, Month = mon, DayOfMonth = dom };
-                    break;
-                }
-            }
+            var (confirmed, rule) = await ShowRepeatEditorAsync(repeatRow, repeatRule, dueAt, tz);
+            if (!confirmed) return;
+            repeatRule = rule;
             repeatLabel.Text = RepeatSummary(repeatRule);
-            repeatLabel.TextColor = ThemeColors.Text(IsLight);
+            repeatLabel.TextColor = repeatRule is null ? ThemeColors.Muted(IsLight) : ThemeColors.Text(IsLight);
         };
         var repeatCard = UiKit.GlassCard(ThemeColors.Card(IsLight), ThemeColors.GlassStroke(IsLight), IsLight, 16, 6);
         repeatCard.Content = repeatRow;
@@ -476,37 +437,4 @@ public partial class HomePage
             _ => "不重复",
         };
     }
-
-    private static async Task<IReadOnlyList<DayOfWeek>?> PickWeekDaysAsync(Page page, IReadOnlyList<DayOfWeek>? existing)
-    {
-        var options = new[] { "周一", "周二", "周三", "周四", "周五", "周六", "周日" };
-        var choice = await page.DisplayActionSheet("选择重复星期（可多选，用逗号分隔）", "取消", null, options);
-        if (choice is null or "取消") return existing;
-        // 单选后继续追加，直到用户选“完成”
-        var selected = new List<DayOfWeek>();
-        void AddFromChoice(string? c)
-        {
-            if (c is null) return;
-            var dow = c switch
-            {
-                "周一" => DayOfWeek.Monday, "周二" => DayOfWeek.Tuesday, "周三" => DayOfWeek.Wednesday,
-                "周四" => DayOfWeek.Thursday, "周五" => DayOfWeek.Friday, "周六" => DayOfWeek.Saturday, _ => DayOfWeek.Sunday
-            };
-            if (!selected.Contains(dow)) selected.Add(dow);
-        }
-        AddFromChoice(choice);
-        while (true)
-        {
-            var more = await page.DisplayActionSheet("继续添加星期？", "完成", null, options.Where(o => !selected.Any(d => o == DayName(d))).ToArray());
-            if (more is null or "完成" or "取消") break;
-            AddFromChoice(more);
-        }
-        return selected.Count == 0 ? existing : selected;
-    }
-
-    private static string DayName(DayOfWeek d) => d switch
-    {
-        DayOfWeek.Monday => "周一", DayOfWeek.Tuesday => "周二", DayOfWeek.Wednesday => "周三",
-        DayOfWeek.Thursday => "周四", DayOfWeek.Friday => "周五", DayOfWeek.Saturday => "周六", _ => "周日"
-    };
 }
