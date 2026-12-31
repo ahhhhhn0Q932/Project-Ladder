@@ -44,7 +44,7 @@ public sealed class ImportExportService
         File.WriteAllText(path, json);
     }
 
-/// <summary>导入预检：只校验不写库，供界面“先预检并提示覆盖/合并方式”。</summary>
+    /// <summary>导入预检：只校验不写库，供界面“先预检并提示覆盖/合并方式”。</summary>
     public ImportPreflight Preflight(LadderExport data, ImportMode mode)
     {
         var result = new ImportPreflight();
@@ -53,9 +53,25 @@ public sealed class ImportExportService
             result.Errors.Add($"不支持的导出格式版本：{data.FormatVersion}（当前支持 1）。");
         }
 
+        if (data.Tasks is null || data.Groups is null)
+        {
+            result.Errors.Add("导出文件必须包含任务和分组数组。");
+            return result;
+        }
+
+        result.GroupCount = data.Groups.Count;
+        result.TaskCount = data.Tasks.Count;
         if (data.Tasks.Count > TaskValidator.BatchListItemLimit || data.Groups.Count > TaskValidator.BatchListItemLimit)
         {
-            result.Errors.Add($"单次导入最多 {TaskValidator.BatchListItemLimit} 条记录。");
+            result.Errors.Add($"任务和分组各最多导入 {TaskValidator.BatchListItemLimit} 条。");
+            return result;
+        }
+
+        if (data.Tasks.Any(t => t is null || string.IsNullOrWhiteSpace(t.Id))
+            || data.Groups.Any(g => g is null || string.IsNullOrWhiteSpace(g.Id)))
+        {
+            result.Errors.Add("任务或分组列表包含空项，或缺少 ID。");
+            return result;
         }
 
         var groupIds = new HashSet<string>();
@@ -79,22 +95,24 @@ public sealed class ImportExportService
             }
         }
 
-        var localTasksForCheck = mode == ImportMode.Merge
+        var byId = mode == ImportMode.Merge
             ? _repo.ListTasks(new TaskQuery { Status = null, IncludeInbox = true }).ToDictionary(t => t.Id)
             : new Dictionary<string, TaskItem>();
-        var localGroupsForCheck = mode == ImportMode.Merge
-            ? _repo.ListGroups().Select(g => g.Id).ToHashSet()
-            : new HashSet<string>();
+        var localGroups = mode == ImportMode.Merge
+            ? _repo.ListGroups().ToDictionary(g => g.Id)
+            : new Dictionary<string, Group>();
+        foreach (var group in data.Groups)
+        {
+            if (localGroups.TryGetValue(group.Id, out var local) && local.UpdatedAt >= group.UpdatedAt)
+                result.KeptLocalCount++;
+            else
+                result.NewCount++;
+        }
 
         var taskIds = new HashSet<string>();
+        var pending = new List<TaskItem>();
         foreach (var task in data.Tasks)
         {
-            if (task is null)
-            {
-                result.Errors.Add("任务列表中有空项。");
-                continue;
-            }
-
             if (!taskIds.Add(task.Id))
             {
                 result.Errors.Add($"任务 ID 重复：{task.Id}");
@@ -106,35 +124,32 @@ public sealed class ImportExportService
                 result.Errors.Add($"任务「{task.Title}」：{string.Join("；", errors)}");
             }
 
-            if (task.GroupId is not null && !groupIds.Contains(task.GroupId) && !localGroupsForCheck.Contains(task.GroupId))
+            // 和实际写库使用同一条规则。时间相同或本地更新时，保留本地的前置关系。
+            if (byId.TryGetValue(task.Id, out var local) && local.UpdatedAt >= task.UpdatedAt)
             {
+                result.KeptLocalCount++;
+                continue;
+            }
+            byId[task.Id] = task;
+            pending.Add(task);
+            result.NewCount++;
+        }
+
+        // 所有待写条目已加入索引，可处理前向引用，也能查出跨本地和导入文件的环。
+        foreach (var task in pending)
+        {
+            if (task.GroupId is not null && !groupIds.Contains(task.GroupId) && !localGroups.ContainsKey(task.GroupId))
                 result.Errors.Add($"任务「{task.Title}」引用了不存在的分组：{task.GroupId}");
-            }
+            if (task.RepeatSeriesId is not null && !byId.ContainsKey(task.RepeatSeriesId))
+                result.Errors.Add($"任务「{task.Title}」的重复系列不存在：{task.RepeatSeriesId}");
+            if (task.PredecessorId is not null && !byId.ContainsKey(task.PredecessorId))
+                result.Errors.Add($"任务「{task.Title}」的前置任务不存在：{task.PredecessorId}");
 
-            if (task.RepeatSeriesId is not null && !taskIds.Contains(task.RepeatSeriesId) && !IdSet(data).Contains(task.RepeatSeriesId)
-                && !localTasksForCheck.ContainsKey(task.RepeatSeriesId))
-            {
-                result.Errors.Add($"任务「{task.Title}」的重复系列 ID 在本文件内不存在：{task.RepeatSeriesId}");
-            }
-        }
-
-        foreach (var task in data.Tasks.Where(t => t.PredecessorId is not null))
-        {
-            if (!IdSet(data).Contains(task.PredecessorId!) && !localTasksForCheck.ContainsKey(task.PredecessorId!))
-            {
-                result.Errors.Add($"任务「{task.Title}」的前置任务在本文件内不存在：{task.PredecessorId}");
-            }
-        }
-
-        // 防环检查
-        var byId = data.Tasks.Where(t => t is not null).GroupBy(t => t.Id).ToDictionary(g => g.Key, g => g.First());
-        foreach (var task in byId.Values)
-        {
-            var seen = new HashSet<string>();
+            var seen = new HashSet<string> { task.Id };
             var cursor = task;
             while (cursor.PredecessorId is not null && byId.TryGetValue(cursor.PredecessorId, out var pred))
             {
-                if (!seen.Add(pred.Id) || pred.Id == task.Id)
+                if (!seen.Add(pred.Id))
                 {
                     result.Errors.Add($"任务「{task.Title}」的前置链形成了循环依赖。");
                     break;
@@ -144,46 +159,8 @@ public sealed class ImportExportService
             }
         }
 
-        result.GroupCount = data.Groups.Count;
-        result.TaskCount = data.Tasks.Count;
-        if (mode == ImportMode.Merge)
-        {
-            var localTasks = localTasksForCheck;
-            var localGroups = _repo.ListGroups().ToDictionary(g => g.Id);
-            foreach (var group in data.Groups)
-            {
-                if (!localGroups.TryGetValue(group.Id, out var local) || group.UpdatedAt > local.UpdatedAt)
-                {
-                    result.NewCount++;
-                }
-                else
-                {
-                    result.KeptLocalCount++;
-                }
-            }
-
-            foreach (var task in data.Tasks)
-            {
-                if (!localTasks.TryGetValue(task.Id, out var local) || task.UpdatedAt > local.UpdatedAt)
-                {
-                    result.NewCount++;
-                }
-                else
-                {
-                    result.KeptLocalCount++;
-                }
-            }
-        }
-        else
-        {
-            result.NewCount = data.Groups.Count + data.Tasks.Count;
-        }
-
         return result;
     }
-
-    private static HashSet<string> IdSet(LadderExport data)
-        => data.Tasks.Where(t => t is not null).Select(t => t.Id).ToHashSet();
 
     /// <summary>执行导入。覆盖模式会先自动备份当前数据库到 backupDir（若提供）。</summary>
     public ImportResult Import(LadderExport data, ImportMode mode, string? backupDir = null)
@@ -195,11 +172,12 @@ public sealed class ImportExportService
         }
 
         var result = new ImportResult();
-        if (mode == ImportMode.Replace && backupDir is not null && _repo.ListTasks(new TaskQuery { Status = null, IncludeInbox = true }).Count > 0)
+        if (mode == ImportMode.Replace && backupDir is not null
+            && (_repo.ListGroups().Count > 0 || _repo.ListTasks(new TaskQuery { Status = null, IncludeInbox = true }).Count > 0))
         {
             var dir = Path.GetFullPath(backupDir);
             Directory.CreateDirectory(dir);
-            result.BackupPath = Path.Combine(dir, $"pre-import-{_clock.UtcNow:yyyyMMdd-HHmmss}.sqlite");
+            result.BackupPath = Path.Combine(dir, $"pre-import-{_clock.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.sqlite");
             _dbBackup.BackupDatabase(result.BackupPath);
         }
 
@@ -249,24 +227,12 @@ public sealed class ImportExportService
             result.GroupsImported++;
         }
 
-        // 先插无前置的任务，再插有前置的任务（避免同批次外键顺序问题）；若有环，预检已经拦下。
-        var ordered = data.Tasks.Where(t => t is not null)
-            .OrderBy(t => t.PredecessorId is null ? 0 : 1)
-            .ToList();
-        if (mode == ImportMode.Merge)
+        // 两种模式都必须按完整依赖链写入。合并时跳过的条目已经在本地存在。
+        var pending = data.Tasks.Where(task => mode != ImportMode.Merge
+            || !localTasks.TryGetValue(task.Id, out var local) || local.UpdatedAt < task.UpdatedAt).ToList();
+        result.TasksSkipped = data.Tasks.Count - pending.Count;
+        foreach (var task in TopologicalOrder(pending))
         {
-            // 多轮：前置任务若在本批后面出现则重复扫描。
-            ordered = TopologicalOrder(ordered);
-        }
-
-        foreach (var task in ordered)
-        {
-            if (mode == ImportMode.Merge && localTasks.TryGetValue(task.Id, out var local) && local.UpdatedAt >= task.UpdatedAt)
-            {
-                result.TasksSkipped++;
-                continue;
-            }
-
             maxVersion++;
             task.Version = maxVersion;
             using var cmd = connection.CreateCommand();

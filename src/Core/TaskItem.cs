@@ -3,6 +3,7 @@ namespace ProjectLadder.Core;
 /// <summary>任务。对应计划报告 §3 的 Task 表；时间字段一律为 UTC 时刻，另存原始时区。</summary>
 public sealed class TaskItem
 {
+    [System.Text.Json.Serialization.JsonRequired]
     public string Id { get; set; } = Ids.NewId();
     public TaskType Type { get; set; } = TaskType.Todo;
     public string Title { get; set; } = string.Empty;

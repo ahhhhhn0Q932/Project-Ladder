@@ -211,4 +211,61 @@ public class ExportImportTests
         var loaded = tmp.App.Tasks.Get(succ.Id)!;
         Assert.Equal(pred.Id, loaded.PredecessorId);
     }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"FormatVersion":1,"Tasks":[]}""")]
+    [InlineData("""{"FormatVersion":1,"Groups":[],"Tasks":null}""")]
+    [InlineData("""{"FormatVersion":1,"Groups":[null],"Tasks":[]}""")]
+    [InlineData("""{"FormatVersion":1,"Groups":[],"Tasks":[null]}""")]
+    [InlineData("""{"FormatVersion":1,"Groups":[],"Tasks":[{"Id":null,"Title":"a"}]}""")]
+    [InlineData("""{"FormatVersion":1,"Groups":[],"Tasks":[{"Title":"遗漏 ID"}]}""")]
+    [InlineData("""{"FormatVersion":1,"Groups":[{"Name":"遗漏 ID"}],"Tasks":[]}""")]
+    public void Replace_MalformedExportIsRejectedBeforeAnyWrite(string json)
+    {
+        using var tmp = new TempDb();
+        var local = tmp.App.Tasks.Add(Make("保留"));
+        Assert.Throws<ValidationException>(() =>
+            tmp.App.Backups.Import(JsonTransfer.Parse(json), ImportMode.Replace, tmp.Directory));
+        Assert.Equal("保留", tmp.App.Tasks.Get(local.Id)!.Title);
+    }
+
+    [Fact]
+    public void Replace_ReverseThreeLevelChainAndGroupOnlyBackup()
+    {
+        using var tmp = new TempDb();
+        tmp.App.AddGroup("尚未添加任务");
+        var first = Make("第一步");
+        var second = Make("第二步");
+        var last = Make("第三步");
+        last.PredecessorId = second.Id;
+        second.PredecessorId = first.Id;
+        var data = new LadderExport { Tasks = new() { last, second, first } };
+        var result = tmp.App.Backups.Import(data, ImportMode.Replace, tmp.Directory);
+        Assert.Equal(3, result.TasksImported);
+        Assert.Equal(second.Id, tmp.App.Tasks.Get(last.Id)!.PredecessorId);
+        Assert.Equal(first.Id, tmp.App.Tasks.Get(second.Id)!.PredecessorId);
+        Assert.True(File.Exists(result.BackupPath));
+        using var backup = new LadderApp(result.BackupPath!);
+        Assert.Equal("尚未添加任务", Assert.Single(backup.Tasks.ListGroups()).Name);
+    }
+
+    [Fact]
+    public void Merge_RejectsCycleThroughLocalTask_ButIgnoresStaleUpdate()
+    {
+        using var tmp = new TempDb();
+        var a = tmp.App.Tasks.Add(Make("A"));
+        var b = Make("B");
+        b.PredecessorId = a.Id;
+        tmp.App.Tasks.Add(b);
+        var edit = tmp.App.Tasks.Get(a.Id)!;
+        edit.PredecessorId = b.Id;
+        var data = new LadderExport { Tasks = new() { edit } };
+        // 时间相同时保留本地 A，仍然无环。
+        Assert.True(tmp.App.Backups.Preflight(data, ImportMode.Merge).IsValid);
+        edit.UpdatedAt = a.UpdatedAt.AddMinutes(1);
+        var ex = Assert.Throws<ValidationException>(() => tmp.App.Backups.Import(data, ImportMode.Merge));
+        Assert.Contains("循环", ex.Message);
+        Assert.Null(tmp.App.Tasks.Get(a.Id)!.PredecessorId);
+    }
 }

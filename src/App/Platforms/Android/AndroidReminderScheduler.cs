@@ -6,6 +6,9 @@ using ProjectLadder.Core;
 using ProjectLadder.Core.Platform;
 using System.Globalization;
 
+// Android 各版本 API 在运行时通过版本分支判断；此处告警由检查器按最低版本给出。
+#pragma warning disable CA1416
+
 namespace ProjectLadder.App.Platforms.Android;
 
 /// <summary>
@@ -89,6 +92,8 @@ public sealed class AndroidReminderScheduler : IReminderScheduler
         return PendingIntent.GetBroadcast(_context, HandleToRequestCode(reminder.Id), intent,
             PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable)!;
     }
+
+#pragma warning restore CA1416
 
     private static int HandleToRequestCode(string handle)
         => Math.Abs(handle.GetHashCode(StringComparison.Ordinal)) % 100000000;

@@ -17,7 +17,7 @@ public partial class HomePage
             ColumnSpacing = 10,
         };
         var addBtn = MakePrimaryButton("📥 快速收集");
-        addBtn.Clicked += async (_, _) => await OpenInboxDrawerAsync();
+        addBtn.Clicked += (_, _) => OpenInboxDrawer();
         Grid.SetColumn(addBtn, 0);
         var countLbl = new Label
         {
@@ -33,7 +33,7 @@ public partial class HomePage
 
         if (_inboxVm.Items.Count == 0)
         {
-            _contentArea.Children.Add(MutedLabel("收集箱是空的。想到什么，随手点右上角「📥 收集」丢进来。", true));
+            _contentArea.Children.Add(MutedLabel("收集箱是空的。想到什么，随手点右上角「收集」丢进来。", true));
             return;
         }
 
@@ -54,9 +54,12 @@ public partial class HomePage
             var todoBtn = MakePrimaryButton("转待办");
             todoBtn.Clicked += (_, _) =>
             {
-                try { _app.Inbox.ToTodo(id); FeedbackToast("已转为正式待办"); }
-                catch (Exception ex) { FeedbackToast(ex.Message); }
-                RefreshAll();
+                try
+                {
+                    _app.Inbox.ToTodo(id);
+                    RefreshAll();
+                }
+                catch (Exception ex) { _inboxSummaryLabel.Text = ex.Message; }
             };
             var keepBtn = MakeGhostButton("留作笔记");
             keepBtn.Clicked += (_, _) =>
@@ -124,7 +127,7 @@ public partial class HomePage
         {
             var target = IsLight ? AppTheme.Dark : AppTheme.Light;
             Application.Current!.UserAppTheme = target;
-            _isLight = target == AppTheme.Light;
+            IsLight = target == AppTheme.Light;
             ApplyThemeColors();
             RebuildContent(SettingsTab);
         };
@@ -135,7 +138,8 @@ public partial class HomePage
         {
             try
             {
-                var path = Path.Combine(FileSystem.Current.AppDataDirectory, "exports", $"ladder-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+                var path = _app.Files.PickSavePath($"ladder-{DateTime.Now:yyyyMMdd-HHmmss}.json", ".json");
+                if (path is null) return;
                 _app.Backups.ExportJson(path);
                 await DisplayAlert("导出成功", $"已导出到：\n{path}", "好的");
             }
@@ -151,9 +155,8 @@ public partial class HomePage
         {
             try
             {
-                var picked = await Microsoft.Maui.Storage.FilePicker.Default.PickAsync(new PickOptions { PickerTitle = "选择导出的 JSON 文件" });
-                if (picked is null) return;
-                var json = await File.ReadAllTextAsync(picked.FullPath);
+                var json = await _app.Files.PickJsonAsync();
+                if (json is null) return;
                 var data = ProjectLadder.Data.JsonTransfer.Parse(json);
                 var preflight = _app.Backups.Preflight(data, ImportMode.Merge);
                 if (!preflight.IsValid)
@@ -162,7 +165,11 @@ public partial class HomePage
                     return;
                 }
 
-                var r = _app.Backups.Import(data, ImportMode.Merge, Path.Combine(FileSystem.Current.AppDataDirectory, "backups"));
+                var message = $"共 {preflight.GroupCount} 个分组、{preflight.TaskCount} 条任务。"
+                    + $"预计新增或更新 {preflight.NewCount} 项，保留本地 {preflight.KeptLocalCount} 项。";
+                if (!await DisplayAlert("确认合并", message, "合并", "取消")) return;
+
+                var r = _app.Backups.Import(data, ImportMode.Merge);
                 await DisplayAlert("导入完成", $"写入任务 {r.TasksImported} 条，跳过 {r.TasksSkipped} 条（本地较新）。", "好的");
                 RefreshAll();
             }
@@ -176,107 +183,89 @@ public partial class HomePage
         _contentArea.Children.Add(MutedLabel("Project-Ladder 0.1.0 · 阶段 1 MVP（本地可靠优先）", false));
     }
 
-    private async Task OpenInboxDrawerAsync()
+    private void OpenInboxDrawer()
     {
+        if (_inboxOverlay is not null) return;
         _inboxVm.OpenDrawer();
-        var overlay = new Grid
-        {
-            BackgroundColor = Color.FromRgba(0, 0, 0, 0.55),
-            VerticalOptions = LayoutOptions.FillAndExpand,
-            HorizontalOptions = LayoutOptions.FillAndExpand,
-        };
+        var overlay = new Grid();
+        var backdrop = new BoxView { Color = Color.FromRgba(0, 0, 0, 0.55) };
         var tap = new TapGestureRecognizer();
-        tap.Tapped += (_, _) => { _inboxVm.CloseDrawer(); CloseOverlay(overlay); };
-        overlay.GestureRecognizers.Add(tap);
+        tap.Tapped += (_, _) => CloseInboxDrawer();
+        backdrop.GestureRecognizers.Add(tap);
+        overlay.Children.Add(backdrop);
 
         var drawer = CardContainer();
         drawer.VerticalOptions = LayoutOptions.End;
-        drawer.Padding = new Thickness(20, 20, 20, 28);
-        var inner = new VerticalStackLayout { Spacing = 12 };
-        drawer.Content = inner;
-        inner.Children.Add(new Label { Text = "随手收集点子", FontSize = 18, FontAttributes = FontAttributes.Bold, TextColor = ThemeColors.Text(IsLight) });
-        inner.Children.Add(MutedLabel("写完点“存进收集箱”，输入框会清空但不会关闭，可以连续写。", false));
-
-        var input = new Entry
+        // 软键盘弹出/小屏（如 360dp 宽）时限制抽屉最大高度，让内部 ScrollView 生效，避免保存按钮被顶出屏幕。
+        var screenHeightDp = Microsoft.Maui.Devices.DeviceDisplay.MainDisplayInfo.Height
+            / Math.Max(1, Microsoft.Maui.Devices.DeviceDisplay.MainDisplayInfo.Density);
+        drawer.MaximumHeightRequest = Math.Max(240, screenHeightDp * 0.72);
+        drawer.Padding = new Thickness(18);
+        var inner = new VerticalStackLayout { Spacing = 10 };
+        drawer.Content = new ScrollView { Content = inner };
+        inner.Children.Add(new Label
         {
-            Placeholder = "脑子里冒出了什么？（多行会自动拆条）",
-            Text = _inboxVm.InputText,
-            BackgroundColor = ThemeColors.Input(IsLight),
+            Text = "随手收集", FontSize = 18, FontAttributes = FontAttributes.Bold,
             TextColor = ThemeColors.Text(IsLight),
-            ReturnType = ReturnType.Send,
+        });
+        var input = new Editor
+        {
+            Placeholder = "每行一条，空行会自动跳过", Text = _inboxVm.InputText,
+            HeightRequest = 92, BackgroundColor = ThemeColors.Input(IsLight),
+            TextColor = ThemeColors.Text(IsLight), PlaceholderColor = ThemeColors.Muted(IsLight),
         };
         input.TextChanged += (_, e) => _inboxVm.InputText = e.NewTextValue ?? string.Empty;
         inner.Children.Add(input);
-
-        _inboxFeedbackLabel = MutedLabel("", false);
-        inner.Children.Add(_inboxFeedbackLabel);
-
-        var row = new HorizontalStackLayout { Spacing = 10 };
-        var saveBtn = MakePrimaryButton("存进收集箱");
-        saveBtn.Clicked += (_, _) =>
+        var feedback = MutedLabel("保存后可以继续输入。", false);
+        inner.Children.Add(feedback);
+        var actions = new Grid
         {
-            _inboxVm.InputText = input.Text ?? string.Empty;
-            var ok = _inboxVm.CaptureCurrentInput();
-            if (ok)
+            ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) },
+            ColumnSpacing = 10,
+        };
+        var save = MakePrimaryButton("存进收集箱");
+        save.Clicked += (_, _) =>
+        {
+            try
             {
-                input.Text = string.Empty;
-                LoadAll();
+                if (_inboxVm.CaptureCurrentInput())
+                {
+                    input.Text = string.Empty;
+                    input.Focus();
+                }
+                feedback.Text = _inboxVm.Feedback;
             }
-
-            _inboxFeedbackLabel.Text = _inboxVm.Feedback;
-        };
-        var closeBtn = MakeGhostButton("完成");
-        closeBtn.Clicked += (_, _) =>
-        {
-            _inboxVm.CloseDrawer();
-            RefreshAll();
-            CloseOverlay(overlay);
-        };
-        input.Completed += (_, _) =>
-        {
-            _inboxVm.InputText = input.Text ?? string.Empty;
-            if (_inboxVm.CaptureCurrentInput())
+            catch (Exception ex)
             {
-                input.Text = string.Empty;
-                LoadAll();
+                feedback.Text = $"保存中断，请先核对收集箱。{ex.Message}";
             }
-            if (_inboxFeedbackLabel is not null) _inboxFeedbackLabel.Text = _inboxVm.Feedback;
         };
-        row.Children.Add(saveBtn);
-        row.Children.Add(closeBtn);
-        inner.Children.Add(row);
+        var close = MakeGhostButton("完成");
+        close.Clicked += (_, _) => CloseInboxDrawer();
+        actions.Add(save);
+        actions.Add(close, 1);
+        inner.Children.Add(actions);
 
-        // 弹出层放进当前 Page 的容器最上层
-        if (Content is Grid mainGrid)
-        {
-            mainGrid.Children.Add(overlay);
-        }
-        else if (Content is Layout layout)
-        {
-            var wrapper = new Grid();
-            foreach (var child in layout.Children.ToList()) wrapper.Children.Add(child);
-            wrapper.Children.Add(overlay);
-            Content = wrapper;
-        }
-
+        overlay.Children.Add(drawer);
+        Grid.SetRowSpan(overlay, 3);
+        _inboxOverlay = overlay;
+        _root.Children.Add(overlay);
         input.Focus();
     }
 
-    private void CloseOverlay(View overlay)
+    private void CloseInboxDrawer()
     {
-        if (overlay.Parent is Layout parent)
-        {
-            parent.Children.Remove(overlay);
-        }
-
-        _inboxFeedbackLabel = null;
+        if (_inboxOverlay is null) return;
+        _root.Children.Remove(_inboxOverlay);
+        _inboxOverlay = null;
+        _inboxVm.CloseDrawer();
+        RefreshAll();
     }
 
-    private void RefreshAll()
+    protected override bool OnBackButtonPressed()
     {
-        LoadAll();
-        RebuildContent(_currentTab);
+        if (_inboxOverlay is null) return base.OnBackButtonPressed();
+        CloseInboxDrawer();
+        return true;
     }
-
-    private void FeedbackToast(string text) => _inboxSummaryLabel.Text = text;
 }

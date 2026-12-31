@@ -7,7 +7,7 @@
 （`test-core` / `build-android` / `build-windows`）全部成功，**Android APK 与 Windows 安装包已产出**。
 详见 `docs/阶段1-进度.md`。
 
-> 注：防闪退已解决、App 可正常启动；UI 细节待按 `docs/UI改造需求.md`（参考蜜蜂记账的信息流布局与悬浮底部导航）优化。
+> 首页按任务所在时区分日展示，优先用截止日期，其次用计划开始日期。点标题编辑，点右侧「•••」移入回收站。误点完成时，切到「已完成」再点勾号即可恢复。
 
 > 没有电脑 / 想用 Winlator 开发？看 `docs/无电脑开发方案.md`：结论是**不用 Winlator**。
 > 代码在手机原生 Ubuntu 写并跑 Core/Data 测试，MAUI 的 APK 与 Windows 包通过 GitHub Actions 在云端编译，手机浏览器直接下载安装。
@@ -40,11 +40,11 @@ scripts/
 ## 功能一览（阶段 1）
 
 - 任务管理：分组、待办/笔记两种类型、四级重要性（I–IV）、四象限视图、截止/开始/提醒时间分离、纯文本笔记。
-- **收集箱**：顶栏「📥 收集」图标弹出抽屉，随手存点子（保存后清空不关闭，可连续收集）；逐条整理为待办/笔记/丢弃。
+- **收集箱**：顶栏「收集」打开抽屉，每行一条，保存后清空并保持打开。关闭抽屉时，未保存的草稿仅在本次页面会话中保留。可将内容转为待办、留作笔记或丢弃。
 - 重复任务：每日/每周（多选星期）/每月/每年 + 间隔，跨夏令时保持本地时间，月末夹取。
 - 回收站：软删除保留 30 天，可恢复或永久删除。
-- 导入导出：可读 JSON（先预检再合并/覆盖，覆盖前自动备份）+ 完整 SQLite 备份/恢复。
-- 提醒：Android AlarmManager（精确闹钟权限回退）+ 开机重建；Windows 应用内调度（托盘/Toast 待阶段 2）。
+- 导入导出：设置页展示 JSON 合并预检结果，确认后才写入。CLI 另支持覆盖导入和 SQLite 备份恢复。JSON 必须包含 `FormatVersion`、`Groups`、`Tasks`，每条任务和分组须有 `Id`。
+- 提醒：可以保存提醒时间。任务保存流程尚未接通系统调度，请勿依赖通知准时送达。
 - 主题：Supabase 深色风（`#121212` 底 + `#3ECF8E` 荧光绿），浅色模式同布局换色板。
 
 ## 环境要求与本地测试
@@ -52,7 +52,8 @@ scripts/
 - .NET 8 SDK（`global.json` 锁定 8.0 波段，`rollForward: latestMinor`）。
 - **电脑端 / 云端**：标准命令即可。
   ```bash
-  dotnet restore tests/Core.Tests tests/Data.Tests
+  dotnet restore tests/Core.Tests
+  dotnet restore tests/Data.Tests
   dotnet test tests/Core.Tests --no-restore
   dotnet test tests/Data.Tests --no-restore
   ```
@@ -60,7 +61,7 @@ scripts/
   `libproot-loader.so` 而误判宿主架构中止；且 /sdcard（FUSE）上 `e_sqlite3.so` 无法加载。
   用一键脚本（产物放 /tmp + 反射运行器 + 指定 ARM64 原生库）：
   ```bash
-  DOTNET_ROOT=/usr/lib/dotnet bash scripts/test-proot.sh   # 当前 80 项全过
+  DOTNET_ROOT=/usr/lib/dotnet bash scripts/test-proot.sh
   ```
 
 ## 云端构建与安装（已验证）

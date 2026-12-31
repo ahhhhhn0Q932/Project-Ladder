@@ -14,7 +14,8 @@ public sealed class LadderApp : IDisposable
         string databasePath,
         IClock? clock = null,
         IReminderScheduler? reminderScheduler = null,
-        INotifier? notifier = null)
+        INotifier? notifier = null,
+        IFilePicker? files = null)
     {
         Clock = clock ?? new SystemClock();
         Database = new LadderDatabase(databasePath);
@@ -25,6 +26,7 @@ public sealed class LadderApp : IDisposable
         DbBackup = new DbBackupService(Database, Clock);
         Reminders = reminderScheduler ?? new NullReminderScheduler();
         Notifier = notifier ?? new NullNotifier();
+        Files = files ?? new NullFilePicker();
     }
 
     public string DatabasePath => Database.DatabasePath;
@@ -47,6 +49,7 @@ public sealed class LadderApp : IDisposable
 
     /// <summary>平台通知呈现（未注入时为空实现）。</summary>
     public INotifier Notifier { get; }
+    public IFilePicker Files { get; }
 
     public Group AddGroup(string name, string? color = null)
     {

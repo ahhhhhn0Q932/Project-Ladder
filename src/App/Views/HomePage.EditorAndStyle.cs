@@ -20,7 +20,7 @@ public partial class HomePage
         stack.Children.Add(titleEntry.Item1);
         stack.Children.Add(titleEntry.Item2);
         stack.Children.Add(MutedLabel("类型", true));
-        var typePicker = new Picker { Title = "选择类型", ItemsSource = new List<string> { "待办", "笔记" }, SelectedIndex = existing?.Type == TaskType.Note ? 1 : 0, BackgroundColor = ThemeColors.Input(IsLight) };
+        var typePicker = new Picker { Title = "选择类型", ItemsSource = new List<string> { "待办", "笔记" }, TextColor = ThemeColors.Text(IsLight), SelectedIndex = existing?.Type == TaskType.Note ? 1 : 0, BackgroundColor = ThemeColors.Input(IsLight) };
         stack.Children.Add(typePicker);
 
         stack.Children.Add(MutedLabel("重要性（四象限位置）", true));
@@ -28,13 +28,14 @@ public partial class HomePage
         {
             Title = "选择重要性",
             ItemsSource = new List<string> { "I 紧急且重要", "II 重要不紧急", "III 紧急不重要", "IV 不紧急不重要" },
+            TextColor = ThemeColors.Text(IsLight),
             SelectedIndex = (int)(existing?.Importance ?? Importance.IV) - 1,
             BackgroundColor = ThemeColors.Input(IsLight),
         };
         stack.Children.Add(impPicker);
 
         var dueEntry = MakeLabeledEntry("截止时间（本地时间，可留空）", FormatDateForEntry(existing?.DueAt, existing?.TimeZoneId), "2026-12-28 18:00");
-        var remindEntry = MakeLabeledEntry("提醒时间（可留空，需早于截止）", FormatDateForEntry(existing?.RemindAt, existing?.TimeZoneId), "2026-12-28 17:30");
+        var remindEntry = MakeLabeledEntry("提醒时间（当前仅记录，不保证系统通知）", FormatDateForEntry(existing?.RemindAt, existing?.TimeZoneId), "2026-12-28 17:30");
         var startEntry = MakeLabeledEntry("计划开始时间（可留空）", FormatDateForEntry(existing?.StartAt, existing?.TimeZoneId), "2026-12-28 14:00");
         stack.Children.Add(dueEntry.Item1); stack.Children.Add(dueEntry.Item2);
         stack.Children.Add(remindEntry.Item1); stack.Children.Add(remindEntry.Item2);
@@ -46,6 +47,8 @@ public partial class HomePage
         var saveBtn = MakePrimaryButton("保存");
         saveBtn.Clicked += async (_, _) =>
         {
+            if (!saveBtn.IsEnabled) return;
+            saveBtn.IsEnabled = false;
             try
             {
                 var task = existing ?? new TaskItem { TimeZoneId = TimeZoneInfo.Local.Id };
@@ -59,6 +62,8 @@ public partial class HomePage
                 task.RemindAt = ParseDateOrNull(remindEntry.Item2.Text, tz);
 
                 var groupName = (groupEntry.Item2.Text ?? string.Empty).Trim();
+                // 先校验任务，避免标题或日期无效时留下空分组。
+                TaskValidator.ThrowIfInvalid(task);
                 task.GroupId = null;
                 if (!string.IsNullOrEmpty(groupName))
                 {
@@ -68,12 +73,12 @@ public partial class HomePage
 
                 if (isNew) _app.Tasks.Add(task);
                 else _app.Tasks.Update(task);
-                RefreshAll();
                 await Navigation.PopAsync();
             }
             catch (Exception ex)
             {
-                await DisplayAlert("无法保存", ex.Message, "修改后再试");
+                saveBtn.IsEnabled = true;
+                await page.DisplayAlert("无法保存", ex.Message, "修改后再试");
             }
         };
         stack.Children.Add(saveBtn);
@@ -116,8 +121,6 @@ public partial class HomePage
         FontSize = 14,
     };
 
-    private Button MakeSecondaryButton(string text) => MakeGhostButton(text);
-
     private Button MakeGhostButton(string text) => new()
     {
         Text = text,
@@ -150,18 +153,12 @@ public partial class HomePage
         return (l, e);
     }
 
-    private void StyleChip(Button btn)
+    private Color ImportanceColor(Importance imp) => imp switch
     {
-        btn.BackgroundColor = ThemeColors.Card(IsLight);
-        btn.TextColor = ThemeColors.Text(IsLight);
-    }
-
-    private static Color ImportanceColor(Importance imp) => imp switch
-    {
-        Importance.I => Color.FromArgb("#F87171"),
-        Importance.II => Color.FromArgb("#F7B955"),
-        Importance.III => Color.FromArgb("#5AB0F0"),
-        _ => Color.FromArgb("#9BA1A6"),
+        Importance.I => Color.FromArgb(IsLight ? "#C72525" : "#F87171"),
+        Importance.II => Color.FromArgb(IsLight ? "#A34B09" : "#F7B955"),
+        Importance.III => Color.FromArgb(IsLight ? "#1D6FB8" : "#5AB0F0"),
+        _ => ThemeColors.Muted(IsLight),
     };
 
     private static View Pad(View v)

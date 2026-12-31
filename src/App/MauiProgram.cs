@@ -17,15 +17,10 @@ public static class MauiProgram
                 fonts.AddFont("OpenSans-Semibold.ttf", "OpenSansSemibold");
             });
 
-        var dbPath = Path.Combine(FileSystem.AppDataDirectory, "ladder.sqlite");
-
         // 平台能力注入（红线：平台 API 只出现在各平台的适配实现中，ViewModel 只经接口访问）
         builder.Services.AddSingleton<IReminderScheduler>(_ => CreateReminderScheduler());
         builder.Services.AddSingleton<INotifier, AppNotifier>();
         builder.Services.AddSingleton<ProjectLadder.Core.Platform.IFilePicker, AppFilePicker>();
-
-
-        
 
 #if DEBUG
         builder.Logging.AddDebug();
@@ -54,12 +49,23 @@ public sealed class AppNotifier : INotifier
     public string? LastMessage { get; private set; }
 }
 
-/// <summary>应用内文件选择实现：导出到应用外部存储/下载目录，导入走 MAUI 文件选择器。</summary>
+/// <summary>应用内文件选择实现：导出到应用数据目录，导入走 MAUI 文件选择器。</summary>
 public sealed class AppFilePicker : ProjectLadder.Core.Platform.IFilePicker
 {
     public string? PickSavePath(string suggestedFileName, string extension)
         => Path.Combine(FileSystem.Current.AppDataDirectory, "exports", suggestedFileName);
 
     public string? PickOpenPath(params string[] extensions)
-        => null; // UI 层通过 FilePicker.Default.PickAsync 交互选择后直接调用导入服务
+        => null;
+
+    public async Task<string?> PickJsonAsync()
+    {
+        var file = await Microsoft.Maui.Storage.FilePicker.Default.PickAsync(
+            new PickOptions { PickerTitle = "选择导出的 JSON 文件" });
+        if (file is null) return null;
+
+        using var stream = await file.OpenReadAsync();
+        using var reader = new StreamReader(stream);
+        return await reader.ReadToEndAsync();
+    }
 }
