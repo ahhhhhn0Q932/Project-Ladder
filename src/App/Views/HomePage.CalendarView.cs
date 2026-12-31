@@ -110,7 +110,7 @@ public partial class HomePage
             tap.Tapped += (_, _) =>
             {
                 _calendarSelected = capturedDate;
-                RebuildContent(TaskTab);
+                RebuildContent(CalendarTab);
             };
             cellBorder.GestureRecognizers.Add(tap);
             grid.Add(cellBorder, col, row);
@@ -193,8 +193,8 @@ public partial class HomePage
             }
         }
 
-        prev.Clicked += (_, _) => { _calendarMonth = _calendarMonth.AddMonths(-1); _calendarSelected = new DateOnly(_calendarMonth.Year, _calendarMonth.Month, 1); RebuildContent(TaskTab); };
-        next.Clicked += (_, _) => { _calendarMonth = _calendarMonth.AddMonths(1); _calendarSelected = new DateOnly(_calendarMonth.Year, _calendarMonth.Month, 1); RebuildContent(TaskTab); };
+        prev.Clicked += (_, _) => { _calendarMonth = _calendarMonth.AddMonths(-1); _calendarSelected = new DateOnly(_calendarMonth.Year, _calendarMonth.Month, 1); RebuildContent(CalendarTab); };
+        next.Clicked += (_, _) => { _calendarMonth = _calendarMonth.AddMonths(1); _calendarSelected = new DateOnly(_calendarMonth.Year, _calendarMonth.Month, 1); RebuildContent(CalendarTab); };
 
         _contentArea.Children.Add(root);
     }

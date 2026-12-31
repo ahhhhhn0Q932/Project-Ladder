@@ -332,7 +332,7 @@ public partial class HomePage
         repeatBtn.Clicked += async (_, _) =>
         {
             UiKit.Pulse(repeatBtn);
-            var (confirmed, rule) = await ShowRepeatEditorAsync(repeatRow, repeatRule, dueAt, tz);
+            var (confirmed, rule) = await ShowRepeatEditorAsync(pageRoot, repeatRule, dueAt, tz);
             if (!confirmed) return;
             repeatRule = rule;
             repeatLabel.Text = RepeatSummary(repeatRule);

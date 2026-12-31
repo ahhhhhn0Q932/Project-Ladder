@@ -258,7 +258,9 @@ public partial class HomePage
         backdrop.GestureRecognizers.Add(tap);
         overlay.Children.Add(backdrop);
 
-        var drawer = CardContainer();
+        // 收集抽屉统一使用不透明实体卡片（半透明玻璃叠加会透出底页内容，显乱）。
+        var drawerFill = IsLight ? Color.FromArgb("#FFFFFF") : Color.FromArgb("#1B1F24");
+        var drawer = UiKit.GlassCard(drawerFill, ThemeColors.Border(IsLight), IsLight, 22, 18);
         drawer.VerticalOptions = LayoutOptions.End;
         // 软键盘弹出/小屏（如 360dp 宽）时限制抽屉最大高度，让内部 ScrollView 生效，避免保存按钮被顶出屏幕。
         var screenHeightDp = Microsoft.Maui.Devices.DeviceDisplay.MainDisplayInfo.Height
