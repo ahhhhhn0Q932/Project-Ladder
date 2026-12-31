@@ -65,7 +65,11 @@ public partial class HomePage
             BackgroundColor = ThemeColors.Input(IsLight), FontSize = 14, MinimumHeightRequest = 44,
         };
         var add = MakePrimaryButton("＋ 新建");
-        add.Clicked += async (_, _) => await ShowTaskEditorAsync(null);
+        add.Clicked += async (_, _) =>
+        {
+            UiKit.Pulse(add);
+            await ShowTaskEditorAsync(null);
+        };
         searchRow.Add(search);
         searchRow.Add(add, 1);
         panel.Add(searchRow);
@@ -119,6 +123,7 @@ public partial class HomePage
             chip.CornerRadius = 18;
             chip.Clicked += (_, _) =>
             {
+                UiKit.Pulse(chip);
                 _tasksVm.SelectFilter(option);
                 UpdateFilters();
                 UpdateResults();
@@ -131,6 +136,7 @@ public partial class HomePage
         UpdateFilters();
         UpdateResults();
         _body.Content = panel;
+        UiKit.FadeSlideIn(panel, 0);
     }
 
     private View BuildDateHeader()
@@ -138,9 +144,10 @@ public partial class HomePage
         var header = new Grid
         {
             ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) },
-            Padding = new Thickness(0, 12, 0, 6), BackgroundColor = ThemeColors.Page(IsLight),
+            Padding = new Thickness(4, 12, 4, 6),
         };
         var date = MutedLabel("", true);
+        date.FontAttributes = FontAttributes.Bold;
         var count = MutedLabel("", false);
         header.Add(date);
         header.Add(count, 1);
@@ -155,20 +162,31 @@ public partial class HomePage
 
     private View BuildTaskRow(Action refresh)
     {
+        // 整行是一块圆角玻璃卡片：按重要性给不同饱和度的微染色，形成层级区分。
+        var card = new Border
+        {
+            StrokeThickness = 1,
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 16 },
+            Padding = new Thickness(10, 8, 6, 8),
+            Margin = new Thickness(0, 0, 0, 8),
+            Shadow = UiKit.GlassShadow(IsLight),
+        };
         var row = new Grid
         {
             ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) },
-            RowDefinitions = { new(GridLength.Star), new(GridLength.Auto) },
-            MinimumHeightRequest = 64, ColumnSpacing = 8,
+            MinimumHeightRequest = 54, ColumnSpacing = 6,
         };
+        card.Content = row;
+
         var check = MakeGhostButton("");
-        check.WidthRequest = check.HeightRequest = 44;
-        check.CornerRadius = 22;
+        check.WidthRequest = check.HeightRequest = 40;
+        check.CornerRadius = 20;
         check.Padding = 0;
-        check.FontSize = 20;
+        check.FontSize = 18;
         check.Clicked += async (_, _) =>
         {
             if (row.BindingContext is not TaskRowViewModel item) return;
+            UiKit.Pulse(check);
             try
             {
                 _tasksVm.ToggleDone(item.Id);
@@ -181,7 +199,7 @@ public partial class HomePage
         };
         row.Add(check);
 
-        var details = new VerticalStackLayout { Spacing = 3, VerticalOptions = LayoutOptions.Center };
+        var details = new VerticalStackLayout { Spacing = 2, VerticalOptions = LayoutOptions.Center };
         var title = new Label { FontSize = 15, MaxLines = 1, LineBreakMode = LineBreakMode.TailTruncation };
         var meta = MutedLabel("", false);
         meta.MaxLines = 1;
@@ -197,11 +215,20 @@ public partial class HomePage
         details.GestureRecognizers.Add(edit);
         row.Add(details, 1);
 
-        var priority = new Label { FontSize = 13, FontAttributes = FontAttributes.Bold, VerticalOptions = LayoutOptions.Center };
+        // 重要性徽章：不同饱和度底色 + 罗马数字，层级一眼可辨。
+        var priority = new Border
+        {
+            StrokeThickness = 0,
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 10 },
+            Padding = new Thickness(7, 3),
+            VerticalOptions = LayoutOptions.Center,
+            Content = new Label { FontSize = 12, FontAttributes = FontAttributes.Bold },
+        };
+        var priorityText = (Label)priority.Content;
         row.Add(priority, 2);
         var more = MakeGhostButton("•••");
         more.BackgroundColor = Colors.Transparent;
-        more.WidthRequest = more.HeightRequest = 44;
+        more.WidthRequest = more.HeightRequest = 40;
         more.Padding = 0;
         more.Clicked += async (_, _) =>
         {
@@ -216,14 +243,14 @@ public partial class HomePage
             }
         };
         row.Add(more, 3);
-        var divider = new BoxView { HeightRequest = 1, Color = ThemeColors.Border(IsLight) };
-        Grid.SetColumnSpan(divider, 4);
-        row.Add(divider, 0, 1);
 
         // CollectionView 复用行，事件处理时始终读取当前条目。
         row.BindingContextChanged += (_, _) =>
         {
             if (row.BindingContext is not TaskRowViewModel item) return;
+            var imp = item.Task.Importance;
+            card.BackgroundColor = item.IsDone ? ThemeColors.Card(IsLight) : ThemeColors.ImportanceSurface(imp, IsLight);
+            card.Stroke = ThemeColors.GlassStrokeBrush(IsLight);
             check.Text = item.IsDone ? "✓" : "○";
             check.BackgroundColor = item.IsDone ? ThemeColors.Brand : ThemeColors.Input(IsLight);
             check.TextColor = item.IsDone ? ThemeColors.BrandText : ThemeColors.Muted(IsLight);
@@ -233,11 +260,12 @@ public partial class HomePage
             title.TextDecorations = item.IsDone ? TextDecorations.Strikethrough : TextDecorations.None;
             title.TextColor = item.IsDone ? ThemeColors.Muted(IsLight) : ThemeColors.Text(IsLight);
             meta.Text = (item.Task.Type == TaskType.Note ? "笔记 · " : "") + $"{item.GroupName} · {item.DueText}";
-            priority.Text = item.Task.Importance.Roman();
-            priority.TextColor = ImportanceColor(item.Task.Importance);
+            priority.BackgroundColor = ThemeColors.ImportanceTint(imp, IsLight);
+            priorityText.Text = imp.Roman();
+            priorityText.TextColor = ThemeColors.ImportanceColor(imp, IsLight);
             SemanticProperties.SetDescription(priority, item.ImportanceLabel);
         };
-        return row;
+        return card;
     }
 
     private void RenderQuadrantTab()
@@ -296,6 +324,7 @@ public partial class HomePage
             }
 
             _contentArea.Children.Add(card);
+            UiKit.FadeSlideIn(card, 0);
         }
     }
 }

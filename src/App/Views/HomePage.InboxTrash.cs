@@ -125,6 +125,7 @@ public partial class HomePage
         var themeBtn = MakePrimaryButton(IsLight ? "切换为深色（Supabase 风）" : "切换为浅色模式");
         themeBtn.Clicked += (_, _) =>
         {
+            UiKit.Pulse(themeBtn);
             var target = IsLight ? AppTheme.Dark : AppTheme.Light;
             Application.Current!.UserAppTheme = target;
             IsLight = target == AppTheme.Light;
@@ -251,6 +252,9 @@ public partial class HomePage
         Grid.SetRowSpan(overlay, 3);
         _inboxOverlay = overlay;
         _root.Children.Add(overlay);
+        UiKit.Fade(backdrop, 0, 0);
+        UiKit.Fade(backdrop, 1, 180);
+        UiKit.SlideUp(drawer, 240);
         input.Focus();
     }
 

@@ -20,8 +20,24 @@ public partial class HomePage : ContentPage
     private readonly QuadrantViewModel _quadrantVm;
     private readonly TrashViewModel _trashVm;
 
+    // 背景层：页面渐变 + 两团柔和光晕（衬出圆角玻璃的半透明质感）
+    private readonly Grid _page = new();
+    private readonly ContentView _glowA = new()
+    {
+        WidthRequest = 380, HeightRequest = 380, InputTransparent = true,
+        HorizontalOptions = LayoutOptions.Start, VerticalOptions = LayoutOptions.Start,
+        TranslationX = -140, TranslationY = -80,
+    };
+    private readonly ContentView _glowB = new()
+    {
+        WidthRequest = 360, HeightRequest = 360, InputTransparent = true,
+        HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.Start,
+        TranslationX = 150, TranslationY = 60,
+    };
+
     private readonly Grid _root = new()
     {
+        BackgroundColor = Colors.Transparent,
         RowDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) },
     };
     private readonly Label _headerTitle = new() { FontSize = 19, FontAttributes = FontAttributes.Bold };
@@ -30,6 +46,7 @@ public partial class HomePage : ContentPage
     {
         Text = "收集", FontSize = 14, FontAttributes = FontAttributes.Bold,
         CornerRadius = 22, MinimumHeightRequest = 44, Padding = new Thickness(18, 6),
+        BorderWidth = 1,
     };
     private readonly ContentView _body = new() { Margin = new Thickness(16, 0) };
     private readonly VerticalStackLayout _contentArea = new() { Spacing = 12 };
@@ -44,6 +61,8 @@ public partial class HomePage : ContentPage
     private readonly Dictionary<string, Button> _tabs = new();
     private Grid? _inboxOverlay;
     private bool IsLight { get; set; }
+    private bool _animateNextBuild;
+    private bool _hasAppeared;
 
     public HomePage(LadderApp app)
     {
@@ -62,6 +81,11 @@ public partial class HomePage : ContentPage
         base.OnAppearing();
         IsLight = ResolveIsLight();
         ApplyThemeColors();
+        if (!_hasAppeared)
+        {
+            _hasAppeared = true;
+            _animateNextBuild = true;
+        }
         RefreshAll();
     }
 
@@ -77,7 +101,11 @@ public partial class HomePage : ContentPage
 
     private void BuildShell()
     {
-        Content = _root;
+        _page.Children.Add(_glowA);
+        _page.Children.Add(_glowB);
+        _page.Children.Add(_root);
+        Content = _page;
+
         var topBar = new Grid
         {
             Padding = new Thickness(18, 12, 16, 12),
@@ -86,7 +114,12 @@ public partial class HomePage : ContentPage
         var heading = new VerticalStackLayout { Spacing = 2, VerticalOptions = LayoutOptions.Center };
         heading.Children.Add(_headerTitle);
         heading.Children.Add(_inboxSummaryLabel);
-        _capture.Clicked += (_, _) => OpenInboxDrawer();
+        _capture.Clicked += async (_, _) =>
+        {
+            UiKit.Pulse(_capture);
+            OpenInboxDrawer();
+            await Task.CompletedTask;
+        };
         topBar.Add(heading);
         topBar.Add(_capture, 1);
         _root.Add(topBar);
@@ -102,11 +135,14 @@ public partial class HomePage : ContentPage
             {
                 Text = label, FontSize = 12, CornerRadius = 22, Padding = 0,
                 MinimumWidthRequest = 0, MinimumHeightRequest = 44,
+                BackgroundColor = Colors.Transparent,
             };
             button.Clicked += (_, _) =>
             {
                 if (_currentTab == key) return;
                 _currentTab = key;
+                _animateNextBuild = true;
+                UiKit.Pulse(button);
                 RefreshAll();
             };
             bar.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
@@ -131,13 +167,18 @@ public partial class HomePage : ContentPage
 
     private void ApplyThemeColors()
     {
-        BackgroundColor = _root.BackgroundColor = ThemeColors.Page(IsLight);
+        _page.Background = ThemeColors.PageBackground(IsLight);
+        _glowA.Background = ThemeColors.Glow(ThemeColors.Brand, IsLight);
+        _glowB.Background = ThemeColors.Glow(Color.FromArgb(IsLight ? "#6E8BF5" : "#3D6BE0"), IsLight);
         _headerTitle.TextColor = ThemeColors.Text(IsLight);
         _inboxSummaryLabel.TextColor = ThemeColors.Muted(IsLight);
-        _capture.BackgroundColor = ThemeColors.Input(IsLight);
+        _capture.BackgroundColor = ThemeColors.CardStrong(IsLight);
         _capture.TextColor = ThemeColors.AccentText(IsLight);
-        _nav.BackgroundColor = ThemeColors.Card(IsLight);
-        _nav.Stroke = ThemeColors.Border(IsLight);
+        _capture.BorderColor = ThemeColors.Border(IsLight);
+        _capture.BorderWidth = 1;
+        _nav.BackgroundColor = ThemeColors.CardStrong(IsLight);
+        _nav.Stroke = ThemeColors.GlassStrokeBrush(IsLight);
+        _nav.Shadow = UiKit.GlassShadow(IsLight, elevated: true);
     }
 
     // 只刷新可见页。任务列表与其他页面各自负责滚动，不嵌套纵向滚动区。
@@ -159,5 +200,10 @@ public partial class HomePage : ContentPage
         _inboxSummaryLabel.Text = count == 0 ? "收集箱是空的" : $"收集箱有 {count} 条待整理";
         StyleNavigation();
         RebuildContent(_currentTab);
+        if (_animateNextBuild)
+        {
+            _animateNextBuild = false;
+            RunEntranceAnimation();
+        }
     }
 }
