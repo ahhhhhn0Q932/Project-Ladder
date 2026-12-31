@@ -118,11 +118,23 @@ public partial class HomePage
 
     private void RenderSettingsTab()
     {
-        var card = CardContainer();
-        var stack = new VerticalStackLayout { Spacing = 12 };
-        card.Content = stack;
+        // 设置页：分组卡片式排列，每项一行/一块，避免一大张卡片里堆按钮。
+        void Section(string title, params View[] items)
+        {
+            var card = CardContainer();
+            var stack = new VerticalStackLayout { Spacing = 8 };
+            card.Content = stack;
+            stack.Children.Add(new Label
+            {
+                Text = title, FontSize = 12, FontAttributes = FontAttributes.Bold,
+                TextColor = ThemeColors.Muted(IsLight),
+            });
+            foreach (var it in items) stack.Children.Add(it);
+            _contentArea.Children.Add(card);
+        }
 
-        var themeBtn = MakePrimaryButton(IsLight ? "切换为深色（Supabase 风）" : "切换为浅色模式");
+        // 外观
+        var themeBtn = MakeGhostButton(IsLight ? "切换为深色模式" : "切换为浅色模式");
         themeBtn.Clicked += (_, _) =>
         {
             UiKit.Pulse(themeBtn);
@@ -133,8 +145,31 @@ public partial class HomePage
             StyleNavigation();
             RebuildContent(SettingsTab);
         };
-        stack.Children.Add(themeBtn);
+        Section("外观", themeBtn);
 
+        // 提醒与通知
+        int pendingReminders = 0;
+        try { pendingReminders = _app.Repository.ListReminders().Count(r => r.Status == ReminderStatus.Pending); } catch { }
+        var notifyBtn = MakeGhostButton("检查通知权限与提醒状态");
+        notifyBtn.Clicked += async (_, _) =>
+        {
+            try
+            {
+                int pending = _app.Repository.ListReminders().Count(r => r.Status == ReminderStatus.Pending);
+                await DisplayAlert("提醒状态",
+                    $"已登记未触发提醒：{pending} 条\n" +
+                    "若系统未弹通知，请在系统设置 → 应用 → Project-Ladder 中允许通知，并关闭电池优化（部分厂商需允许自启动/后台运行）。",
+                    "知道了");
+            }
+            catch (Exception ex) { await DisplayAlert("提醒状态", ex.Message, "知道了"); }
+        };
+        Section("提醒", new Label
+        {
+            Text = pendingReminders == 0 ? "当前没有待触发提醒" : $"当前有 {pendingReminders} 条待触发提醒",
+            FontSize = 13, TextColor = ThemeColors.Text(IsLight),
+        }, notifyBtn);
+
+        // 数据：导出/导入/完整备份
         var exportBtn = MakeGhostButton("导出可读 JSON 备份");
         exportBtn.Clicked += async (_, _) =>
         {
@@ -145,13 +180,8 @@ public partial class HomePage
                 _app.Backups.ExportJson(path);
                 await DisplayAlert("导出成功", $"已导出到：\n{path}", "好的");
             }
-            catch (Exception ex)
-            {
-                await DisplayAlert("导出失败", ex.Message, "知道了");
-            }
+            catch (Exception ex) { await DisplayAlert("导出失败", ex.Message, "知道了"); }
         };
-        stack.Children.Add(exportBtn);
-
         var importBtn = MakeGhostButton("从 JSON 导入（合并模式）");
         importBtn.Clicked += async (_, _) =>
         {
@@ -166,23 +196,50 @@ public partial class HomePage
                     await DisplayAlert("导入预检未通过", string.Join("\n", preflight.Errors.Take(8)), "知道了");
                     return;
                 }
-
                 var message = $"共 {preflight.GroupCount} 个分组、{preflight.TaskCount} 条任务。"
                     + $"预计新增或更新 {preflight.NewCount} 项，保留本地 {preflight.KeptLocalCount} 项。";
                 if (!await DisplayAlert("确认合并", message, "合并", "取消")) return;
-
                 var r = _app.Backups.Import(data, ImportMode.Merge);
                 await DisplayAlert("导入完成", $"写入任务 {r.TasksImported} 条，跳过 {r.TasksSkipped} 条（本地较新）。", "好的");
                 RefreshAll();
             }
-            catch (Exception ex)
-            {
-                await DisplayAlert("导入失败", ex.Message, "知道了");
-            }
+            catch (Exception ex) { await DisplayAlert("导入失败", ex.Message, "知道了"); }
         };
-        stack.Children.Add(importBtn);
-        _contentArea.Children.Add(card);
-        _contentArea.Children.Add(MutedLabel("Project-Ladder 0.1.0 · 阶段 1 MVP（本地可靠优先）", false));
+        var dbBackupBtn = MakeGhostButton("备份完整数据库");
+        dbBackupBtn.Clicked += async (_, _) =>
+        {
+            try
+            {
+                var dir = System.IO.Path.Combine(FileSystem.AppDataDirectory, "backups");
+                System.IO.Directory.CreateDirectory(dir);
+                var path = System.IO.Path.Combine(dir, $"ladder-{DateTime.Now:yyyyMMdd-HHmmss}.sqlite");
+                _app.DbBackup.BackupDatabase(path);
+                await DisplayAlert("备份成功", $"已备份到：\n{path}", "好的");
+            }
+            catch (Exception ex) { await DisplayAlert("备份失败", ex.Message, "知道了"); }
+        };
+        Section("备份与恢复", exportBtn, importBtn, dbBackupBtn);
+
+        // 回收站清理
+        string trashInfo = "回收站保留 30 天";
+        try { trashInfo = $"回收站中有 {_app.Tasks.List(new TaskQuery { Status = ProjectLadder.Core.TaskStatus.Trashed }).Count} 条，保留 30 天"; } catch { }
+        var purgeBtn = MakeGhostButton("立即清理 30 天前的回收站");
+        purgeBtn.Clicked += async (_, _) =>
+        {
+            try
+            {
+                int n = _app.Tasks.PurgeExpiredTrash(TimeSpan.FromDays(30));
+                await DisplayAlert("清理完成", $"已永久删除 {n} 条过期条目。", "好的");
+                RefreshAll();
+            }
+            catch (Exception ex) { await DisplayAlert("清理失败", ex.Message, "知道了"); }
+        };
+        Section("回收站", new Label { Text = trashInfo, FontSize = 13, TextColor = ThemeColors.Text(IsLight) }, purgeBtn);
+
+        // 数据位置与版本
+        Section("关于与数据",
+            new Label { Text = $"Project-Ladder 0.1.0 · 阶段 1 MVP", FontSize = 13, TextColor = ThemeColors.Text(IsLight) },
+            new Label { Text = $"数据库：{_app.DatabasePath}", FontSize = 11, TextColor = ThemeColors.Muted(IsLight), LineBreakMode = LineBreakMode.MiddleTruncation, MaxLines = 2 });
     }
 
     private void OpenInboxDrawer()

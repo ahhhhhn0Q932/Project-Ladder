@@ -6,7 +6,7 @@ namespace ProjectLadder.App.Views;
 /// <summary>分组样式弹层：重新选择图标与强调色。</summary>
 public partial class HomePage
 {
-    private Task ShowGroupStyleAsync(string groupId)
+    private Task ShowGroupStyleAsync(string groupId, Layout? host = null)
     {
         var tcs = new TaskCompletionSource();
         var group = _app.Tasks.ListGroups().FirstOrDefault(g => g.Id == groupId);
@@ -104,7 +104,7 @@ public partial class HomePage
         stack.Children.Add(actions);
 
         card.Content = stack;
-        _page.Children.Add(overlay);
+        (host ?? _page).Children.Add(overlay);
         UiKit.Fade(overlay, 0, 0);
         UiKit.SlideUp(card);
         UiKit.Fade(overlay, 1, 160);

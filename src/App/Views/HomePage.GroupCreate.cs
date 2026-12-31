@@ -9,9 +9,9 @@ namespace ProjectLadder.App.Views;
 public partial class HomePage
 {
     private static readonly string[] GroupIcons = { "📌", "📚", "💼", "🏠", "💡", "🎯", "🎵", "🏃", "⭐", "🧩", "❤", "🧪" };
-    private static readonly string[] GroupColors = { "#3ECF8E", "#5AB0F0", "#F5B955", "#F87171", "#B07CF6", "#F48FB1", "#4DD0E1", "#9CCC65" };
+    private static readonly string[] GroupColors = { "#F87171", "#FB923C", "#FACC15", "#4ADE80", "#2DD4BF", "#60A5FA", "#A78BFA", "#E879F9" };
 
-    private Task ShowGroupCreateAsync()
+    private Task ShowGroupCreateAsync(Layout? host = null)
     {
         var tcs = new TaskCompletionSource();
         var overlay = new Grid { BackgroundColor = Color.FromRgba(0, 0, 0, 0.72) };
@@ -123,7 +123,7 @@ public partial class HomePage
         stack.Children.Add(actions);
 
         card.Content = stack;
-        _page.Children.Add(overlay);
+        (host ?? _page).Children.Add(overlay);
         UiKit.Fade(overlay, 0, 0);
         UiKit.SlideUp(card);
         UiKit.Fade(overlay, 1, 160);

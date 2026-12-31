@@ -49,8 +49,8 @@ public partial class HomePage : ContentPage
         BorderWidth = 1,
     };
     private readonly ContentView _body = new() { Margin = new Thickness(16, 0) };
-    private readonly VerticalStackLayout _contentArea = new() { Spacing = 12 };
-    private readonly ScrollView _scroll = new()
+    private VerticalStackLayout _contentArea = new() { Spacing = 12 };
+    private ScrollView _scroll = new()
     {
         VerticalScrollBarVisibility = ScrollBarVisibility.Never,
         HorizontalScrollBarVisibility = ScrollBarVisibility.Never,
@@ -143,7 +143,6 @@ public partial class HomePage : ContentPage
         topBar.Add(_capture, 2);
         _root.Add(topBar);
 
-        _scroll.Content = _contentArea;
         _root.Add(_body, 0, 1);
 
         var bar = new Grid { ColumnSpacing = 2 };

@@ -9,13 +9,16 @@ public partial class HomePage
 {
     private void RebuildContent(string tab)
     {
-        _contentArea.Clear();
-        if (tab != TaskTab)
+        // 每次重建都换全新的 ScrollView + 内容容器：
+        // 复用一个 ScrollView 在 Android 上重新挂载后经常不重新测量，导致除任务页外一片空白。
+        _scroll = new ScrollView
         {
-            _body.Content = _scroll;
-            // 各页共用同一个 ScrollView：切页时回到顶部，避免沿用上一页滚动位置让设置页看起来空白。
-            _scroll.ScrollToAsync(0, 0, false);
-        }
+            VerticalScrollBarVisibility = ScrollBarVisibility.Never,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Never,
+        };
+        _contentArea = new VerticalStackLayout { Spacing = 12 };
+        _scroll.Content = _contentArea;
+        _body.Content = _scroll;
         _headerTitle.Text = tab switch
         {
             TaskTab => "我的任务",
@@ -189,17 +192,28 @@ public partial class HomePage
             UiKit.Pulse(manageBtn);
             await ShowGroupManagerAsync();
         };
+        // 横向滑动区用圆角线框包裹，与右侧「分组」按钮在视觉上成为一体，避免突兀分割。
+        var filterScroll = new ScrollView
+        {
+            Content = filters, Orientation = ScrollOrientation.Horizontal,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Never,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Never,
+        };
+        var filterFrame = new Border
+        {
+            StrokeThickness = 1,
+            Stroke = ThemeColors.GlassStroke(IsLight),
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 16 },
+            BackgroundColor = ThemeColors.Card(IsLight),
+            Padding = new Thickness(6),
+            Content = filterScroll,
+        };
         var filterRow = new Grid
         {
             ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) },
             ColumnSpacing = 6,
         };
-        filterRow.Add(new ScrollView
-        {
-            Content = filters, Orientation = ScrollOrientation.Horizontal,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Never,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Never,
-        });
+        filterRow.Add(filterFrame);
         filterRow.Add(manageBtn, 1);
         panel.Add(filterRow, 0, 1);
         panel.Add(list, 0, 2);
@@ -340,61 +354,137 @@ public partial class HomePage
 
     private void RenderQuadrantTab()
     {
+        // 2×2 田字格：四个象限同屏可见，参考 MS ToDo 的四象限布局结构（不是复制其视觉）。
+        var grid = new Grid
+        {
+            ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star) },
+            RowDefinitions = { new(GridLength.Star), new(GridLength.Star) },
+            ColumnSpacing = 10,
+            RowSpacing = 10,
+        };
+        int index = 0;
         foreach (var col in _quadrantVm.Quadrants)
         {
-            var card = CardContainer();
-            var stack = new VerticalStackLayout { Spacing = 8 };
-            card.Content = stack;
-            stack.Children.Add(new Label
+            var accent = ThemeColors.ImportanceColor((Importance)(int)col.Quadrant, IsLight);
+            var card = UiKit.GlassCard(ThemeColors.Card(IsLight), ThemeColors.GlassStroke(IsLight), IsLight, 18, 10);
+            var inner = new Grid
             {
-                Text = $"{col.Title}  ({col.Items.Count})",
-                FontAttributes = FontAttributes.Bold,
-                FontSize = 15,
-                TextColor = ThemeColors.AccentText(IsLight),
+                RowDefinitions = { new(GridLength.Auto), new(GridLength.Star) },
+                RowSpacing = 6,
+            };
+            // 标题行：色点 + 象限名 + 计数
+            var header = new Grid
+            {
+                ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) },
+                ColumnSpacing = 6,
+            };
+            header.Add(new Border
+            {
+                StrokeThickness = 0,
+                StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 7 },
+                WidthRequest = 14, HeightRequest = 14,
+                VerticalOptions = LayoutOptions.Center,
+                BackgroundColor = accent,
             });
+            header.Add(new Label
+            {
+                Text = col.Title, FontSize = 12, FontAttributes = FontAttributes.Bold,
+                TextColor = accent, VerticalTextAlignment = TextAlignment.Center,
+                LineBreakMode = LineBreakMode.TailTruncation, MaxLines = 1,
+            }, 1);
+            header.Add(new Label
+            {
+                Text = col.Items.Count.ToString(), FontSize = 11,
+                TextColor = ThemeColors.Muted(IsLight), VerticalTextAlignment = TextAlignment.Center,
+            }, 2);
+            inner.Add(header);
+
+            var listStack = new VerticalStackLayout { Spacing = 4 };
             if (col.Items.Count == 0)
             {
-                stack.Children.Add(MutedLabel("暂无任务", false));
+                listStack.Children.Add(new Label
+                {
+                    Text = "暂无任务", FontSize = 11, TextColor = ThemeColors.Muted(IsLight),
+                    Margin = new Thickness(0, 12, 0, 0), HorizontalTextAlignment = TextAlignment.Center,
+                });
             }
-
             foreach (var item in col.Items)
             {
+                var captured = item;
+                // 任务行：复选圈 + 标题 + 日期；点击可完成，长按/菜单可调级
                 var rowGrid = new Grid
                 {
-                    ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Auto) },
+                    ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) },
                     ColumnSpacing = 6,
                 };
-                var lbl = new Label { Text = item.Title, TextColor = ThemeColors.Text(IsLight), FontSize = 14, VerticalTextAlignment = TextAlignment.Center };
-                Grid.SetColumn(lbl, 0);
-                var moveBtn = MakeGhostButton("调级");
-                var captured = item;
-                moveBtn.Clicked += async (_, _) =>
+                var check = new Button
                 {
-                    var choice = await DisplayActionSheet("调整重要性", "取消", null, "I", "II", "III", "IV");
-                    if (choice is null or "取消") return;
-                    var imp = choice switch { "I" => Importance.I, "II" => Importance.II, "III" => Importance.III, _ => Importance.IV };
-                    _quadrantVm.SetImportance(captured.Id, imp);
-                    _quadrantVm.Load();
-                    RebuildContent(QuadrantTab);
+                    Text = "○", FontSize = 14, WidthRequest = 30, HeightRequest = 30,
+                    MinimumHeightRequest = 30, Padding = 0, CornerRadius = 15,
+                    BackgroundColor = Colors.Transparent, TextColor = ThemeColors.Muted(IsLight), BorderWidth = 0,
                 };
-                Grid.SetColumn(moveBtn, 1);
-                var doneBtn = MakeGhostButton("完成");
-                doneBtn.Clicked += (_, _) =>
+                check.Clicked += (_, _) =>
                 {
-                    try { _quadrantVm.Complete(captured.Id); }
+                    UiKit.Pulse(check);
+                    try
+                    {
+                        _quadrantVm.Complete(captured.Id);
+                    }
                     catch (PredecessorNotDoneException) { DisplayAlert("等待前置", "前置任务尚未完成。", "知道了"); }
                     _quadrantVm.Load();
                     RebuildContent(QuadrantTab);
                 };
-                Grid.SetColumn(doneBtn, 2);
-                rowGrid.Children.Add(lbl);
-                rowGrid.Children.Add(moveBtn);
-                rowGrid.Children.Add(doneBtn);
-                stack.Children.Add(rowGrid);
+                rowGrid.Add(check);
+                var textStack = new VerticalStackLayout { Spacing = 0, VerticalOptions = LayoutOptions.Center };
+                textStack.Children.Add(new Label
+                {
+                    Text = item.Title, FontSize = 12, TextColor = ThemeColors.Text(IsLight),
+                    LineBreakMode = LineBreakMode.TailTruncation, MaxLines = 1,
+                });
+                textStack.Children.Add(new Label
+                {
+                    Text = item.DueText, FontSize = 10, TextColor = ThemeColors.Muted(IsLight),
+                    LineBreakMode = LineBreakMode.TailTruncation, MaxLines = 1,
+                });
+                rowGrid.Add(textStack, 1);
+                var rowTap = new TapGestureRecognizer();
+                rowTap.Tapped += async (_, _) =>
+                {
+                    if (_app.Tasks.Get(captured.Id) is { } task)
+                        await ShowTaskEditorAsync(task);
+                };
+                rowGrid.GestureRecognizers.Add(rowTap);
+                var menuTap = new TapGestureRecognizer { NumberOfTapsRequired = 2 };
+                menuTap.Tapped += async (_, _) =>
+                {
+                    var choice = await DisplayActionSheet(captured.Title, "取消", null, "调整重要性", "完成");
+                    if (choice == "完成")
+                    {
+                        try { _quadrantVm.Complete(captured.Id); }
+                        catch (PredecessorNotDoneException) { DisplayAlert("等待前置", "前置任务尚未完成。", "知道了"); }
+                        _quadrantVm.Load();
+                        RebuildContent(QuadrantTab);
+                    }
+                    else if (choice == "调整重要性")
+                    {
+                        var pick = await DisplayActionSheet("调整重要性", "取消", null, "I", "II", "III", "IV");
+                        if (pick is null or "取消") return;
+                        var imp = pick switch { "I" => Importance.I, "II" => Importance.II, "III" => Importance.III, _ => Importance.IV };
+                        _quadrantVm.SetImportance(captured.Id, imp);
+                        _quadrantVm.Load();
+                        RebuildContent(QuadrantTab);
+                    }
+                };
+                rowGrid.GestureRecognizers.Add(menuTap);
+                listStack.Children.Add(rowGrid);
             }
-
-            _contentArea.Children.Add(card);
-            UiKit.FadeSlideIn(card, 0);
+            inner.Add(listStack, 0, 1);
+            card.Content = inner;
+            Grid.SetRow(card, index / 2);
+            Grid.SetColumn(card, index % 2);
+            grid.Children.Add(card);
+            index++;
         }
+        _contentArea.Children.Add(grid);
     }
 }

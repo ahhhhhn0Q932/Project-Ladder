@@ -14,6 +14,13 @@ public partial class HomePage
             Background = ThemeColors.PageBackground(IsLight),
         };
         var stack = new VerticalStackLayout { Padding = new Thickness(16, 12, 16, 24), Spacing = 10 };
+        var pageRoot = new Grid();
+        pageRoot.Children.Add(new ScrollView
+        {
+            Content = stack,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Never,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Never,
+        });
 
         var addRow = new Grid
         {
@@ -71,7 +78,7 @@ public partial class HomePage
                 var styleBtn = MakeGhostButton("样式");
                 styleBtn.Clicked += async (_, _) =>
                 {
-                    await ShowGroupStyleAsync(g.Id);
+                    await ShowGroupStyleAsync(g.Id, pageRoot);
                     RenderGroups();
                     RebuildContent(_currentTab);
                 };
@@ -108,7 +115,7 @@ public partial class HomePage
             try
             {
                 // 新建分组时打开带图标/颜色选择的弹层，而不是裸名称。
-                await ShowGroupCreateAsync();
+                await ShowGroupCreateAsync(pageRoot);
                 newName.Text = string.Empty;
                 RenderGroups();
             }
@@ -119,12 +126,7 @@ public partial class HomePage
         stack.Children.Add(addRow);
         stack.Children.Add(list);
         RenderGroups();
-        page.Content = new ScrollView
-        {
-            Content = stack,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Never,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Never,
-        };
+        page.Content = pageRoot;
         await Navigation.PushAsync(page);
     }
 }
