@@ -13,7 +13,8 @@ public class MainActivity : MauiAppCompatActivity
         {
             try
             {
-                var p = System.IO.Path.Combine(FilesDir.AbsolutePath, "unhandled-crash.log");
+                var dir = FilesDir?.AbsolutePath ?? this.ApplicationContext?.FilesDir?.AbsolutePath ?? System.IO.Path.GetTempPath();
+                var p = System.IO.Path.Combine(dir, "unhandled-crash.log");
                 System.IO.File.WriteAllText(p, args.Exception?.ToString() ?? "unknown");
             }
             catch { }

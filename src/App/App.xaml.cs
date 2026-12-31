@@ -11,18 +11,18 @@ public class App : Application
         catch { return System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ladder-crash.log"); }
     }
 
-    public App()
+    public App(ProjectLadder.Core.Platform.IFilePicker files)
     {
         try { AppDomain.CurrentDomain.UnhandledException += (_, e) => SafeWrite(e.ExceptionObject?.ToString() ?? "unknown"); } catch { }
-        BuildSafeUi();
+        BuildSafeUi(files);
     }
 
-    private void BuildSafeUi()
+    private void BuildSafeUi(ProjectLadder.Core.Platform.IFilePicker files)
     {
         try
         {
             var dbPath = System.IO.Path.Combine(Microsoft.Maui.Storage.FileSystem.AppDataDirectory, "ladder.sqlite");
-            var ladderApp = new LadderApp(dbPath);
+            var ladderApp = new LadderApp(dbPath, files: files);
             MainPage = new NavigationPage(new HomePage(ladderApp))
             {
                 BarTextColor = ThemeColors.Text(false),

@@ -38,6 +38,15 @@ public interface IFilePicker
 
     /// <summary>选择要打开的文件，返回路径；用户取消返回 null。</summary>
     string? PickOpenPath(params string[] extensions);
+
+    /// <summary>读取用户选取的 JSON。系统文件提供器可能只提供流，取消时返回 null。</summary>
+    Task<string?> PickJsonAsync() => Task.FromResult<string?>(null);
+}
+
+public sealed class NullFilePicker : IFilePicker
+{
+    public string? PickSavePath(string suggestedFileName, string extension) => null;
+    public string? PickOpenPath(params string[] extensions) => null;
 }
 
 /// <summary>

@@ -3,6 +3,7 @@ namespace ProjectLadder.Core;
 /// <summary>扁平分组的元数据。</summary>
 public sealed class Group
 {
+    [System.Text.Json.Serialization.JsonRequired]
     public string Id { get; set; } = Ids.NewId();
     public string Name { get; set; } = string.Empty;
     public int SortOrder { get; set; }

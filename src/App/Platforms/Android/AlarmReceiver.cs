@@ -2,6 +2,7 @@
 using Android.App;
 using Android.Content;
 using AndroidX.Core.App;
+using Resource = ProjectLadder.App.Resource;
 
 namespace ProjectLadder.App.Platforms.Android;
 

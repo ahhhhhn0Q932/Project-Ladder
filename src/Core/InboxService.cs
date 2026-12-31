@@ -17,6 +17,9 @@ public sealed class InboxService
 
     /// <summary>收集一段文字：第一行作为标题（截断到 200 字），全文存笔记。空白文本抛校验异常。</summary>
     public TaskItem CaptureNote(string text, string? timeZoneId = null)
+        => _tasks.Add(CreateNote(text, timeZoneId));
+
+    private static TaskItem CreateNote(string text, string? timeZoneId)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -35,7 +38,7 @@ public sealed class InboxService
             firstLine = firstLine[..(TaskValidator.TitleMaxLength - 1)] + "…";
         }
 
-        var task = new TaskItem
+        return new TaskItem
         {
             Type = TaskType.Note,
             Title = firstLine,
@@ -45,23 +48,26 @@ public sealed class InboxService
             InboxState = InboxState.Inbox,
             TimeZoneId = string.IsNullOrWhiteSpace(timeZoneId) ? TimeZoneInfo.Local.Id : timeZoneId,
         };
-        return _tasks.Add(task);
     }
 
     /// <summary>多行批量收集（非空行逐行拆成多条）。返回收集成功的条数。</summary>
     public int CaptureBatch(IEnumerable<string> lines, string? timeZoneId = null)
     {
-        var count = 0;
+        // 先校验全部非空行，避免末行校验失败时前几行已入库、重试后重复。
+        var notes = new List<TaskItem>();
         foreach (var line in lines)
         {
-            if (!string.IsNullOrWhiteSpace(line))
-            {
-                CaptureNote(line.Trim(), timeZoneId);
-                count++;
-            }
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            if (notes.Count >= TaskValidator.BatchListItemLimit)
+                throw new ValidationException(new[] { $"一次最多收集 {TaskValidator.BatchListItemLimit} 条。" });
+
+            var note = CreateNote(line, timeZoneId);
+            TaskValidator.ThrowIfInvalid(note);
+            notes.Add(note);
         }
 
-        return count;
+        foreach (var note in notes) _tasks.Add(note);
+        return notes.Count;
     }
 
     /// <summary>列出收集箱中尚未整理、未进回收站的条目（按创建时间升序，先收集的先看）。</summary>

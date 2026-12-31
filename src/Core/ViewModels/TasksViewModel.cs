@@ -16,6 +16,8 @@ public sealed class TaskRowViewModel
     public string ImportanceLabel => Task.Importance.Label();
     public string TypeBadge => Task.Type == TaskType.Note ? "笔记" : string.Empty;
     public string GroupName { get; init; } = "无分组";
+    // 与 TaskQuery.LocalDate 使用同一规则，不能直接按 UTC 日期分组。
+    public DateOnly? DisplayDate => Task.LocalDueDate ?? Task.LocalStartDate;
     public string DueText { get; private set; } = "无截止日期";
 
     public static TaskRowViewModel From(TaskItem task, string groupName)
@@ -37,12 +39,20 @@ public sealed class TaskRowViewModel
     }
 }
 
+public sealed class TaskDayGroup : List<TaskRowViewModel>
+{
+    public TaskDayGroup(DateOnly? date, IEnumerable<TaskRowViewModel> rows) : base(rows) => Date = date;
+
+    public DateOnly? Date { get; }
+}
+
 public enum HomeFilterKind
 {
     All = 0,
     Today = 1,
     Group = 2,
     Ungrouped = 3,
+    Completed = 4,
 }
 
 public sealed class GroupFilterOption
@@ -58,8 +68,12 @@ public sealed class TasksViewModel : ObservableObject
     private readonly TaskService _tasks;
     private readonly InboxService _inbox;
 
-    public TasksViewModel(TaskService tasks, InboxService inbox)
+    private readonly IClock? _clock;
+    private readonly TimeZoneInfo _deviceZone;
+    public TasksViewModel(TaskService tasks, InboxService inbox, IClock? clock = null, TimeZoneInfo? deviceTimeZone = null)
     {
+        _clock = clock;
+        _deviceZone = deviceTimeZone ?? TimeZoneInfo.Local;
         _tasks = tasks;
         _inbox = inbox;
         LoadCommand = new RelayCommand(Load);
@@ -70,6 +84,8 @@ public sealed class TasksViewModel : ObservableObject
         SetFilterCommand = new RelayCommand<GroupFilterOption>(SelectFilter);
     }
 
+    private List<TaskRowViewModel>? _rows;
+    public IReadOnlyList<TaskDayGroup> Days { get; private set; } = Array.Empty<TaskDayGroup>();
     public ObservableCollection<TaskRowViewModel> Tasks { get; } = new();
     public ObservableCollection<GroupFilterOption> Filters { get; } = new();
     public ICommand LoadCommand { get; }
@@ -97,7 +113,8 @@ public sealed class TasksViewModel : ObservableObject
         {
             if (SetProperty(ref _searchText, value))
             {
-                Load();
+                if (_rows is null) Load();
+                else ApplySearch(_rows);
             }
         }
     }
@@ -126,19 +143,24 @@ public sealed class TasksViewModel : ObservableObject
 
         var filterList = new List<GroupFilterOption>
         {
-            new() { Kind = HomeFilterKind.All, Label = "全部" },
+            new() { Kind = HomeFilterKind.All, Label = "待处理" },
             new() { Kind = HomeFilterKind.Today, Label = "今日" },
+            new() { Kind = HomeFilterKind.Completed, Label = "已完成" },
             new() { Kind = HomeFilterKind.Ungrouped, Label = "无分组" },
         };
         filterList.AddRange(groups.Select(g => new GroupFilterOption { Kind = HomeFilterKind.Group, GroupId = g.Id, Label = g.Name }));
         ReplaceItems(Filters, filterList);
 
         var query = new TaskQuery { Status = TaskStatus.Open, IncludeInbox = false };
-        var title = "全部任务";
+        var title = "待处理";
         switch (CurrentKind)
         {
+            case HomeFilterKind.Completed:
+                query.Status = TaskStatus.Done;
+                title = "已完成";
+                break;
             case HomeFilterKind.Today:
-                query.LocalDate = DateOnly.FromDateTime(DateTime.Now);
+                // “今日”按用户设备时区的日历日期判断；不能拿设备日期去比任务自带时区的日期。
                 title = "今日任务";
                 break;
             case HomeFilterKind.Group when CurrentGroupId is not null:
@@ -151,18 +173,42 @@ public sealed class TasksViewModel : ObservableObject
                 break;
         }
 
-        if (!string.IsNullOrWhiteSpace(SearchText))
-        {
-            query.SearchText = SearchText;
-        }
-
-        var items = _tasks.List(query)
+        _rows = _tasks.List(query)
             .Select(t => TaskRowViewModel.From(t, t.GroupId is not null && groupNames.TryGetValue(t.GroupId, out var n) ? n : "无分组"))
             .ToList();
-        ReplaceItems(Tasks, items);
+        if (CurrentKind == HomeFilterKind.Today)
+        {
+            var nowLocal = _clock is { } c
+                ? TimeZoneInfo.ConvertTime(c.UtcNow, _deviceZone).DateTime
+                : TimeZoneInfo.ConvertTime(DateTimeOffset.Now, _deviceZone).DateTime;
+            var deviceToday = DateOnly.FromDateTime(nowLocal);
+            _rows = _rows.Where(r =>
+            {
+                var point = r.Task.DueAt ?? r.Task.StartAt;
+                return point is { } at && DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, _deviceZone).DateTime) == deviceToday;
+            }).ToList();
+        }
+
+        ApplySearch(_rows);
         FilterTitle = title;
         InboxCount = _inbox.CountInbox();
         OnPropertyChanged(nameof(HasInboxItems));
+    }
+
+    // 输入过程中只筛选当前视图的快照，避免每个字符都重读分组、任务和收集箱。
+    private void ApplySearch(List<TaskRowViewModel> rows)
+    {
+        var keyword = SearchText.Trim();
+        var matches = rows.Where(r => keyword.Length == 0
+            || r.Title.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+            || r.Task.Notes.Contains(keyword, StringComparison.OrdinalIgnoreCase)).ToList();
+        ReplaceItems(Tasks, matches);
+        Days = matches.GroupBy(r => r.DisplayDate)
+            .OrderBy(g => g.Key is null)
+            .ThenBy(g => g.Key)
+            .Select(g => new TaskDayGroup(g.Key, g.OrderBy(r => r.Task.DueAt ?? r.Task.StartAt)))
+            .ToList();
+        OnPropertyChanged(nameof(Days));
         OnPropertyChanged(nameof(IsEmpty));
     }
 

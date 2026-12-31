@@ -107,7 +107,7 @@ public sealed class InboxViewModel : ObservableObject
 
     public void OpenDrawer()
     {
-        InputText = string.Empty;
+        // 关闭抽屉后保留本次会话的草稿，成功保存才清空。
         Feedback = string.Empty;
         DrawerOpen = true;
     }
@@ -123,18 +123,20 @@ public sealed class InboxViewModel : ObservableObject
             return false;
         }
 
-        var lines = InputText.Split('\n').Where(l => !string.IsNullOrWhiteSpace(l)).ToList();
-        foreach (var line in lines)
+        int count;
+        try
         {
-            _inbox.CaptureNote(line);
+            count = _inbox.CaptureBatch(InputText.ReplaceLineEndings("\n").Split('\n'));
+        }
+        catch (ValidationException ex)
+        {
+            Feedback = ex.Message;
+            return false;
         }
 
-        Feedback = $"已收进收集箱（这次 {lines.Count} 条），还可以继续写";
+        Feedback = $"已收集 {count} 条，可以继续输入。";
         InputText = string.Empty; // 保持 DrawerOpen = true，不关闭抽屉
-        OnPropertyChanged(nameof(CanCapture));
         Load();
-        // 抽屉打开时 Load 也会刷收集箱列表，反馈文字保留给用户确认
-        OnPropertyChanged(nameof(Feedback));
         return true;
     }
 

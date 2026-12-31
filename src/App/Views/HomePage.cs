@@ -1,33 +1,68 @@
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Shapes;
-using ProjectLadder.Core;
 using ProjectLadder.Core.ViewModels;
 using ProjectLadder.Data;
 
 namespace ProjectLadder.App.Views;
 
-/// <summary>
-/// 主页面：顶栏（标题 + 收集图标）+ 底部导航（任务/四象限/收集箱/回收站/设置）。
-/// 顶部常驻收集箱未整理小字提示；抽屉与详情均按需弹出，不影响主页面布局。
-/// </summary>
 public partial class HomePage : ContentPage
 {
+    private const string TaskTab = "tasks";
+    private const string QuadrantTab = "quadrant";
+    private const string InboxTab = "inbox";
+    private const string TrashTab = "trash";
+    private const string SettingsTab = "settings";
+    private string _currentTab = TaskTab;
+
     private readonly LadderApp _app;
     private readonly TasksViewModel _tasksVm;
     private readonly InboxViewModel _inboxVm;
     private readonly QuadrantViewModel _quadrantVm;
     private readonly TrashViewModel _trashVm;
 
-    private readonly VerticalStackLayout _root = new() { Spacing = 0 };
-    private readonly Label _headerTitle = new() { FontSize = 22, FontAttributes = FontAttributes.Bold };
-    private readonly Label _inboxSummaryLabel = new() { FontSize = 12 };
-    private readonly Label _filterLabel = new() { FontSize = 13 };
-    private readonly Entry _searchEntry = new() { Placeholder = "搜索任务或笔记…" };
-    private readonly VerticalStackLayout _contentArea = new() { Spacing = 10 };
-    private readonly HorizontalStackLayout _bottomNav = new() { Spacing = 8, Padding = new Thickness(12, 8) };
+    // 背景层：页面渐变 + 两团柔和光晕（衬出圆角玻璃的半透明质感）
+    private readonly Grid _page = new();
+    private readonly ContentView _glowA = new()
+    {
+        WidthRequest = 380, HeightRequest = 380, InputTransparent = true,
+        HorizontalOptions = LayoutOptions.Start, VerticalOptions = LayoutOptions.Start,
+        TranslationX = -140, TranslationY = -80,
+    };
+    private readonly ContentView _glowB = new()
+    {
+        WidthRequest = 360, HeightRequest = 360, InputTransparent = true,
+        HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.Start,
+        TranslationX = 150, TranslationY = 60,
+    };
 
-    private Label? _inboxFeedbackLabel;
-    private bool _isLight;
+    private readonly Grid _root = new()
+    {
+        BackgroundColor = Colors.Transparent,
+        RowDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) },
+    };
+    private readonly Label _headerTitle = new() { FontSize = 19, FontAttributes = FontAttributes.Bold };
+    private readonly Label _inboxSummaryLabel = new() { FontSize = 12 };
+    private readonly Button _capture = new()
+    {
+        Text = "收集", FontSize = 14, FontAttributes = FontAttributes.Bold,
+        CornerRadius = 22, MinimumHeightRequest = 44, Padding = new Thickness(18, 6),
+        BorderWidth = 1,
+    };
+    private readonly ContentView _body = new() { Margin = new Thickness(16, 0) };
+    private readonly VerticalStackLayout _contentArea = new() { Spacing = 12 };
+    private readonly ScrollView _scroll = new();
+    private readonly Border _nav = new()
+    {
+        StrokeThickness = 1,
+        StrokeShape = new RoundRectangle { CornerRadius = 28 },
+        Padding = 5, Margin = new Thickness(12, 8, 12, 12),
+        MaximumWidthRequest = 600,
+    };
+    private readonly Dictionary<string, Button> _tabs = new();
+    private Grid? _inboxOverlay;
+    private bool IsLight { get; set; }
+    private bool _animateNextBuild;
+    private bool _hasAppeared;
 
     public HomePage(LadderApp app)
     {
@@ -38,129 +73,137 @@ public partial class HomePage : ContentPage
         _inboxVm = new InboxViewModel(app.Inbox, app.Tasks);
         _quadrantVm = new QuadrantViewModel(app.Tasks);
         _trashVm = new TrashViewModel(app.Tasks);
-
         BuildShell();
-        RebuildContent(TaskTab);
-        LoadAll();
     }
 
     protected override void OnAppearing()
     {
         base.OnAppearing();
-        _isLight = Application.Current?.UserAppTheme == AppTheme.Light;
+        IsLight = ResolveIsLight();
         ApplyThemeColors();
-        LoadAll();
-        RebuildContent(_currentTab);
+        if (!_hasAppeared)
+        {
+            _hasAppeared = true;
+            _animateNextBuild = true;
+        }
+        RefreshAll();
     }
 
-    private void LoadAll()
+    private static bool ResolveIsLight()
     {
-        _tasksVm.Load();
-        _inboxVm.Load();
-        _quadrantVm.Load();
-        _trashVm.Load();
-        _inboxSummaryLabel.Text = _tasksVm.InboxSummary;
+        var theme = Application.Current?.UserAppTheme ?? AppTheme.Unspecified;
+        if (theme == AppTheme.Unspecified)
+        {
+            theme = Application.Current?.PlatformAppTheme ?? AppTheme.Dark;
+        }
+        return theme == AppTheme.Light;
     }
-
-    private bool IsLight => _isLight;
 
     private void BuildShell()
     {
-        Content = _root;
+        _page.Children.Add(_glowA);
+        _page.Children.Add(_glowB);
+        _page.Children.Add(_root);
+        Content = _page;
 
-        // 顶栏
         var topBar = new Grid
         {
-            Padding = new Thickness(20, 14, 14, 8),
-            ColumnDefinitions =
+            Padding = new Thickness(18, 12, 16, 12),
+            ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) },
+        };
+        var heading = new VerticalStackLayout { Spacing = 2, VerticalOptions = LayoutOptions.Center };
+        heading.Children.Add(_headerTitle);
+        heading.Children.Add(_inboxSummaryLabel);
+        _capture.Clicked += async (_, _) =>
+        {
+            UiKit.Pulse(_capture);
+            OpenInboxDrawer();
+            await Task.CompletedTask;
+        };
+        topBar.Add(heading);
+        topBar.Add(_capture, 1);
+        _root.Add(topBar);
+
+        _scroll.Content = _contentArea;
+        _root.Add(_body, 0, 1);
+
+        var bar = new Grid { ColumnSpacing = 2 };
+        foreach (var (key, label) in new[] { (TaskTab, "任务"), (QuadrantTab, "四象限"),
+                     (InboxTab, "收集箱"), (TrashTab, "回收站"), (SettingsTab, "设置") })
+        {
+            var button = new Button
             {
-                new ColumnDefinition(GridLength.Star),
-                new ColumnDefinition(GridLength.Auto),
-            },
-            RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Auto) },
-        };
-        Grid.SetRow(_headerTitle, 0);
-        Grid.SetColumn(_headerTitle, 0);
-        Grid.SetRow(_inboxSummaryLabel, 1);
-        Grid.SetColumn(_inboxSummaryLabel, 0);
-
-        var captureBtn = new Button
-        {
-            Text = "📥 收集",
-            BackgroundColor = ThemeColors.Card(IsLight),
-            TextColor = ThemeColors.Brand,
-            FontSize = 14,
-            CornerRadius = 8,
-            Padding = new Thickness(14, 8),
-            MinimumHeightRequest = 44,
-            HorizontalOptions = LayoutOptions.End,
-            VerticalOptions = LayoutOptions.Center,
-        };
-        captureBtn.Clicked += async (_, _) => await OpenInboxDrawerAsync();
-        Grid.SetRow(captureBtn, 0);
-        Grid.SetRowSpan(captureBtn, 2);
-        Grid.SetColumn(captureBtn, 1);
-        topBar.Children.Add(_headerTitle);
-        topBar.Children.Add(_inboxSummaryLabel);
-        topBar.Children.Add(captureBtn);
-        _root.Children.Add(topBar);
-
-        // 主体滚动区
-        var scroll = new ScrollView
-        {
-            Content = _contentArea,
-            VerticalOptions = LayoutOptions.FillAndExpand,
-        };
-        _root.Children.Add(scroll);
-
-        // 底部导航
-        _bottomNav.HorizontalOptions = LayoutOptions.Fill;
-        _bottomNav.Children.Add(NavButton("任务", TaskTab));
-        _bottomNav.Children.Add(NavButton("四象限", QuadrantTab));
-        _bottomNav.Children.Add(NavButton("收集箱", InboxTab));
-        _bottomNav.Children.Add(NavButton("回收站", TrashTab));
-        _bottomNav.Children.Add(NavButton("设置", SettingsTab));
-        _root.Children.Add(_bottomNav);
+                Text = label, FontSize = 12, CornerRadius = 22, Padding = 0,
+                MinimumWidthRequest = 0, MinimumHeightRequest = 44,
+                BackgroundColor = Colors.Transparent,
+            };
+            button.Clicked += (_, _) =>
+            {
+                if (_currentTab == key) return;
+                _currentTab = key;
+                _animateNextBuild = true;
+                UiKit.Pulse(button);
+                RefreshAll();
+            };
+            bar.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+            bar.Add(button, _tabs.Count);
+            _tabs.Add(key, button);
+        }
+        _nav.Content = bar;
+        _root.Add(_nav, 0, 2);
     }
 
-    private const string TaskTab = "tasks";
-    private const string QuadrantTab = "quadrant";
-    private const string InboxTab = "inbox";
-    private const string TrashTab = "trash";
-    private const string SettingsTab = "settings";
-    private string _currentTab = TaskTab;
-
-    private Button NavButton(string text, string key)
+    private void StyleNavigation()
     {
-        var btn = new Button
+        foreach (var (key, button) in _tabs)
         {
-            Text = text,
-            FontSize = 12,
-            CornerRadius = 8,
-            Padding = new Thickness(4, 8),
-            MinimumHeightRequest = 40,
-            HorizontalOptions = LayoutOptions.FillAndExpand,
-        };
-        btn.Clicked += (_, _) => SwitchTab(key);
-        return btn;
-    }
-
-    private void SwitchTab(string key)
-    {
-        _currentTab = key;
-        LoadAll();
-        RebuildContent(key);
+            bool selected = key == _currentTab;
+            button.BackgroundColor = selected ? ThemeColors.Brand : Colors.Transparent;
+            button.TextColor = selected ? ThemeColors.BrandText : ThemeColors.Text(IsLight);
+            button.FontAttributes = selected ? FontAttributes.Bold : FontAttributes.None;
+            SemanticProperties.SetDescription(button, selected ? $"{button.Text}，当前页面" : button.Text);
+        }
     }
 
     private void ApplyThemeColors()
     {
-        _root.BackgroundColor = ThemeColors.Page(IsLight);
+        _page.Background = ThemeColors.PageBackground(IsLight);
+        _glowA.Background = ThemeColors.Glow(ThemeColors.Brand, IsLight);
+        _glowB.Background = ThemeColors.Glow(Color.FromArgb(IsLight ? "#6E8BF5" : "#3D6BE0"), IsLight);
         _headerTitle.TextColor = ThemeColors.Text(IsLight);
         _inboxSummaryLabel.TextColor = ThemeColors.Muted(IsLight);
-        _bottomNav.BackgroundColor = ThemeColors.Card(IsLight);
-        _bottomNav.Padding = new Thickness(8, 10);
-        _searchEntry.PlaceholderColor = ThemeColors.Muted(IsLight);
-        _searchEntry.TextColor = ThemeColors.Text(IsLight);
-        _searchEntry.BackgroundColor = ThemeColors.Input(IsLight);
+        _capture.BackgroundColor = ThemeColors.CardStrong(IsLight);
+        _capture.TextColor = ThemeColors.AccentText(IsLight);
+        _capture.BorderColor = ThemeColors.Border(IsLight);
+        _capture.BorderWidth = 1;
+        _nav.BackgroundColor = ThemeColors.CardStrong(IsLight);
+        _nav.Stroke = ThemeColors.GlassStrokeBrush(IsLight);
+        _nav.Shadow = UiKit.GlassShadow(IsLight, elevated: true);
+    }
+
+    // 只刷新可见页。任务列表与其他页面各自负责滚动，不嵌套纵向滚动区。
+    private void RefreshAll()
+    {
+        switch (_currentTab)
+        {
+            case TaskTab: _tasksVm.Load(); break;
+            case QuadrantTab: _quadrantVm.Load(); break;
+            case InboxTab: _inboxVm.Load(); break;
+            case TrashTab: _trashVm.Load(); break;
+        }
+        int count = _currentTab switch
+        {
+            TaskTab => _tasksVm.InboxCount,
+            InboxTab => _inboxVm.RemainingCount,
+            _ => _app.Inbox.CountInbox(),
+        };
+        _inboxSummaryLabel.Text = count == 0 ? "收集箱是空的" : $"收集箱有 {count} 条待整理";
+        StyleNavigation();
+        RebuildContent(_currentTab);
+        if (_animateNextBuild)
+        {
+            _animateNextBuild = false;
+            RunEntranceAnimation();
+        }
     }
 }

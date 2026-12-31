@@ -6,10 +6,13 @@ namespace ProjectLadder.Data;
 /// <summary>可读 JSON 导出格式（版本 1）。字段即公开数据契约，开源后外部工具按此读写。</summary>
 public sealed class LadderExport
 {
+    [JsonRequired]
     public int FormatVersion { get; set; } = 1;
     public string AppVersion { get; set; } = "0.1.0";
     public DateTimeOffset ExportedAt { get; set; } = DateTimeOffset.UtcNow;
+    [JsonRequired]
     public List<Group> Groups { get; set; } = new();
+    [JsonRequired]
     public List<TaskItem> Tasks { get; set; } = new();
 }
 
