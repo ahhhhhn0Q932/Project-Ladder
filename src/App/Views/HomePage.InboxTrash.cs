@@ -57,20 +57,23 @@ public partial class HomePage
                 try
                 {
                     _app.Inbox.ToTodo(id);
-                    RefreshAll();
+                    _app.ReminderSync.SyncForTask(id);
                 }
                 catch (Exception ex) { _inboxSummaryLabel.Text = ex.Message; }
+                RefreshAll();
             };
             var keepBtn = MakeGhostButton("留作笔记");
             keepBtn.Clicked += (_, _) =>
             {
                 _app.Inbox.KeepAsNote(id);
+                _app.ReminderSync.SyncForTask(id);
                 RefreshAll();
             };
             var rmBtn = MakeGhostButton("丢弃");
             rmBtn.Clicked += (_, _) =>
             {
                 _app.Tasks.MoveToTrash(id);
+                _app.ReminderSync.OnTaskDeleted(id);
                 RefreshAll();
             };
             actions.Children.Add(Pad(todoBtn));
@@ -93,14 +96,14 @@ public partial class HomePage
             var row = new HorizontalStackLayout { Spacing = 8 };
             var id = item.Id;
             var restoreBtn = MakePrimaryButton("恢复");
-            restoreBtn.Clicked += (_, _) => { _trashVm.Restore(id); RefreshAll(); };
+            restoreBtn.Clicked += (_, _) => { _trashVm.Restore(id); _app.ReminderSync.OnTaskRestoredOrReopened(id); RefreshAll(); };
             var purgeBtn = MakeGhostButton("永久删除");
             purgeBtn.Clicked += async (_, _) =>
             {
                 bool yes = await DisplayAlert("确认永久删除", $"“{item.Title}”将彻底删除且无法恢复，确定？", "永久删除", "取消");
                 if (yes)
                 {
-                    _trashVm.Purge(id);
+                    _app.ReminderSync.OnTaskDeleted(id); _trashVm.Purge(id);
                     RefreshAll();
                 }
             };

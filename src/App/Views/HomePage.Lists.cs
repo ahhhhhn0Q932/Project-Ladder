@@ -167,6 +167,7 @@ public partial class HomePage
             try
             {
                 _tasksVm.ToggleDone(item.Id);
+                _app.ReminderSync.SyncForTask(item.Id);
                 refresh();
             }
             catch (PredecessorNotDoneException)
@@ -207,6 +208,7 @@ public partial class HomePage
             else if (choice == "移入回收站" && await DisplayAlert("移入回收站", $"确定删除“{item.Title}”？可在回收站恢复。", "删除", "取消"))
             {
                 _tasksVm.MoveToTrash(item.Id);
+                _app.ReminderSync.OnTaskDeleted(item.Id);
                 refresh();
             }
         };
@@ -278,7 +280,11 @@ public partial class HomePage
                 var doneBtn = MakeGhostButton("完成");
                 doneBtn.Clicked += (_, _) =>
                 {
-                    try { _quadrantVm.Complete(captured.Id); }
+                    try
+                    {
+                        _quadrantVm.Complete(captured.Id);
+                        _app.ReminderSync.OnTaskCompleted(captured.Id);
+                    }
                     catch (PredecessorNotDoneException) { DisplayAlert("等待前置", "前置任务尚未完成。", "知道了"); }
                     _quadrantVm.Load();
                     RebuildContent(QuadrantTab);
