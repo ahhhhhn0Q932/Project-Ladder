@@ -74,7 +74,7 @@ public class HomeWorkflowTests
     [Fact]
     public void TodayFilter_UsesDeviceLocalDate_NotTaskTimeZoneDate()
     {
-        // 设备本地时间 2027-01-01 20:00（UTC 2027-01-01 12:00，假设设备在 UTC+8）。
+        // 设备时区固定为 Asia/Shanghai：设备本地时间 2027-01-01 20:00（UTC 2027-01-01 12:00）。
         var deviceNow = new DateTimeOffset(2027, 1, 1, 20, 0, 0, TimeSpan.FromHours(8));
         // 任务 A：UTC 2027-01-01 02:00 截止（任务时区 UTC 本地 1 月 1 日；但在设备时区是 1 月 1 日 10:00，同属今天）
         // 任务 B：UTC 2027-01-01 18:00 截止（UTC 本地 1 月 1 日；但在设备时区是 1 月 2 日 02:00，已是明天，不应出现在今天）
@@ -91,7 +91,9 @@ public class HomeWorkflowTests
             TimeZoneId = "UTC",
         });
 
-        var vm = new TasksViewModel(_tasks, _inbox, clock: new FixedOffsetClock(deviceNow));
+        var shanghai = TimeZoneInfo.FindSystemTimeZoneById(
+            OperatingSystem.IsWindows() ? "China Standard Time" : "Asia/Shanghai");
+        var vm = new TasksViewModel(_tasks, _inbox, clock: new FixedOffsetClock(deviceNow), deviceTimeZone: shanghai);
         vm.SelectFilter(new GroupFilterOption { Kind = HomeFilterKind.Today, Label = "今日" });
 
         Assert.Equal(taskA.Id, Assert.Single(vm.Tasks).Id);

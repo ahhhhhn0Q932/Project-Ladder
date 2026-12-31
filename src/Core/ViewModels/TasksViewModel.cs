@@ -69,9 +69,11 @@ public sealed class TasksViewModel : ObservableObject
     private readonly InboxService _inbox;
 
     private readonly IClock? _clock;
-    public TasksViewModel(TaskService tasks, InboxService inbox, IClock? clock = null)
+    private readonly TimeZoneInfo _deviceZone;
+    public TasksViewModel(TaskService tasks, InboxService inbox, IClock? clock = null, TimeZoneInfo? deviceTimeZone = null)
     {
         _clock = clock;
+        _deviceZone = deviceTimeZone ?? TimeZoneInfo.Local;
         _tasks = tasks;
         _inbox = inbox;
         LoadCommand = new RelayCommand(Load);
@@ -177,13 +179,13 @@ public sealed class TasksViewModel : ObservableObject
         if (CurrentKind == HomeFilterKind.Today)
         {
             var nowLocal = _clock is { } c
-                ? TimeZoneInfo.ConvertTime(c.UtcNow, TimeZoneInfo.Local).DateTime
-                : DateTime.Now;
+                ? TimeZoneInfo.ConvertTime(c.UtcNow, _deviceZone).DateTime
+                : TimeZoneInfo.ConvertTime(DateTimeOffset.Now, _deviceZone).DateTime;
             var deviceToday = DateOnly.FromDateTime(nowLocal);
             _rows = _rows.Where(r =>
             {
                 var point = r.Task.DueAt ?? r.Task.StartAt;
-                return point is { } at && DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, TimeZoneInfo.Local).DateTime) == deviceToday;
+                return point is { } at && DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, _deviceZone).DateTime) == deviceToday;
             }).ToList();
         }
 
