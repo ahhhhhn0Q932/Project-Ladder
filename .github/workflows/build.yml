@@ -1,7 +1,7 @@
 name: build-and-test
 
 permissions:
-  contents: write
+  contents: read
 
 on:
   push:
@@ -31,9 +31,6 @@ jobs:
 
   build-android:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -46,7 +43,7 @@ jobs:
       - name: Build Android APK (Release)
         shell: bash
         run: |
-          mkdir -p /tmp/ladder-logs
+          mkdir -p ladder-logs
           {
             echo "=== which dotnet ==="
             which dotnet
@@ -58,30 +55,88 @@ jobs:
             echo "=== dotnet publish ==="
             df -h / /tmp
             dotnet publish src/App -f:net8.0-android -c Release -p:AndroidPackageFormat=apk -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME_17_X64" -p:EnableWindowsTargeting=true
-          } > /tmp/ladder-logs/android.log 2>&1
+          } > ladder-logs/android.log 2>&1
       - name: Upload APK
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: project-ladder-android-apk
           path: src/App/bin/Release/net8.0-android/publish/*.apk
-      - name: Push APK and base payload to apk-dist branch (fast git fetch for phone)
-        if: success()
+          if-no-files-found: error
+      - name: Upload android build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-build-log
+          path: ladder-logs/android.log
+          retention-days: 7
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Publish unpackaged Windows x64 app
         shell: bash
         run: |
-          APK_FILE="$(find src/App/bin/Release/net8.0-android -name '*-Signed.apk' | head -1)"
-          if [ -z "$APK_FILE" ]; then APK_FILE="$(find src/App/bin/Release/net8.0-android -name '*.apk' | grep -v unsigned | head -1)"; fi
-          echo "Selected APK: $APK_FILE"
+          mkdir -p ladder-logs
+          {
+            echo "=== which dotnet ==="
+            which dotnet
+            dotnet --info
+            echo "=== workload install maui-android + maui-windows ==="
+            dotnet workload install maui-android || true
+            dotnet workload install maui-windows || true
+            echo "=== dotnet publish ==="
+            dotnet publish src/App -f:net8.0-windows10.0.19041.0 -c Release -r win-x64 --self-contained true -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -o publish/win-x64
+          } > ladder-logs/win.log 2>&1
+      - name: Upload Windows build
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: project-ladder-windows-x64
+          path: publish/win-x64/*
+          if-no-files-found: error
+      - name: Upload windows build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-build-log
+          path: ladder-logs/win.log
+          retention-days: 7
+
+  publish-apk:
+    # PR 和非主分支的手动运行只能构建。发布复用同次运行已上传的签名 APK。
+    if: >-
+      github.repository == 'ahhhhhn0Q932/Project-Ladder' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: [test-core, build-android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/download-artifact@v8
+        with:
+          name: project-ladder-android-apk
+          path: apk
+      - name: Push signed APK to apk-dist
+        shell: bash
+        run: |
+          shopt -s nullglob
+          signed=(apk/*-Signed.apk)
+          if (( ${#signed[@]} != 1 )); then
+            echo "Expected one signed APK, found ${#signed[@]}" >&2
+            exit 1
+          fi
           mkdir -p /tmp/apk-dist
-          cp "$APK_FILE" /tmp/apk-dist/Project-Ladder.apk
-          # 同时导出 APK 内未压缩的程序集目录结构，方便手机本地增量替换 Core/Data 后重打包
-          mkdir -p /tmp/apk-dist/unpacked
-          python3 - <<'PYEOF'
-          import zipfile, os
-          z = zipfile.ZipFile('/tmp/apk-dist/Project-Ladder.apk')
-          z.extractall('/tmp/apk-dist/unpacked')
-          print('unpacked entries:', len(z.namelist()))
-          PYEOF
+          cp "${signed[0]}" /tmp/apk-dist/Project-Ladder.apk
           printf '{\n  "commit": "%s",\n  "builtAt": "%s"\n}\n' "$GITHUB_SHA" "$(date -u +%FT%TZ)" > /tmp/apk-dist/dist-info.json
           cd /tmp/apk-dist
           git init
@@ -90,20 +145,17 @@ jobs:
           git -c user.name="ci" -c user.email="ci@local" commit -m "APK build from ${GITHUB_SHA::8}"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" apk-dist
       - name: NuGet OIDC login (Trusted Publishing, keyless)
-        if: success()
         uses: NuGet/login@v1
         id: nuget-login
         with:
           user: ahhhhhn
       - name: Publish APK as NuGet package (fast CDN for throttled networks)
-        if: success()
         shell: bash
         env:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
           if [ -z "$NUGET_API_KEY" ]; then echo "no nuget token; skip"; exit 0; fi
-          APK_FILE="$(find src/App/bin/Release/net8.0-android -name '*-Signed.apk' | head -1)"
-          [ -z "$APK_FILE" ] && APK_FILE="$(find src/App/bin/Release/net8.0-android -name '*.apk' | grep -v unsigned | head -1)"
+          APK_FILE=/tmp/apk-dist/Project-Ladder.apk
           VER="1.0.$GITHUB_RUN_NUMBER"
           mkdir -p /tmp/nuget-apk/content
           cp "$APK_FILE" /tmp/nuget-apk/content/Project-Ladder.apk
@@ -128,56 +180,3 @@ jobs:
           mkdir -p /tmp/nuget-out
           python3 -c "import zipfile; z=zipfile.ZipFile('/tmp/nuget-out/ProjectLadder.Apk.$VER.nupkg','w',zipfile.ZIP_DEFLATED); z.write('ProjectLadder.Apk.nuspec','ProjectLadder.Apk.nuspec'); z.write('content/Project-Ladder.apk','contentFiles/any/any/Project-Ladder.apk'); z.close(); print('nupkg built')"
           dotnet nuget push "/tmp/nuget-out/ProjectLadder.Apk.$VER.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate 2>&1 | tee /tmp/nuget-push.log
-          echo "NUGET_APK_VERSION=$VER" >> $GITHUB_ENV
-      - name: Publish error log on failure
-        if: failure()
-        shell: bash
-        run: |
-          ls -la /tmp/ladder-logs/ > /tmp/android-error.txt 2>&1; tail -n 80 /tmp/ladder-logs/android.log >> /tmp/android-error.txt 2>&1; df -h >> /tmp/android-error.txt 2>&1; true
-          mkdir -p /tmp/log-repo && cd /tmp/log-repo
-          git init
-          git checkout --orphan ci-logs
-          cp /tmp/android-error.txt android-error.txt
-          git add android-error.txt
-          git -c user.name="ci" -c user.email="ci@local" commit -m "android build log"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-logs
-
-  build-windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 8.0.x
-      - name: Publish unpackaged Windows x64 app
-        shell: bash
-        run: |
-          mkdir -p /tmp/ladder-logs
-          {
-            echo "=== which dotnet ==="
-            which dotnet
-            dotnet --info
-            echo "=== workload install maui-android + maui-windows ==="
-            dotnet workload install maui-android || true
-            dotnet workload install maui-windows || true
-            echo "=== dotnet publish ==="
-            dotnet publish src/App -f:net8.0-windows10.0.19041.0 -c Release -r win-x64 --self-contained true -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -o publish/win-x64
-          } > /tmp/ladder-logs/win.log 2>&1
-      - name: Upload Windows build
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: project-ladder-windows-x64
-          path: publish/win-x64/*
-      - name: Publish error log on failure
-        if: failure()
-        shell: bash
-        run: |
-          tail -n 120 /tmp/ladder-logs/win.log > /tmp/windows-error.txt || echo "no log" > /tmp/windows-error.txt
-          mkdir -p /tmp/log-repo-win && cd /tmp/log-repo-win
-          git init
-          git checkout --orphan ci-logs-win
-          cp /tmp/windows-error.txt windows-error.txt
-          git add windows-error.txt
-          git -c user.name="ci" -c user.email="ci@local" commit -m "windows build log"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-logs-win
