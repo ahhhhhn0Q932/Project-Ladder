@@ -68,6 +68,11 @@ public partial class HomePage
 
                 if (isNew) _app.Tasks.Add(task);
                 else _app.Tasks.Update(task);
+                try { _app.ReminderSync.SyncForTask(task.Id); }
+                catch (Exception rex)
+                {
+                    await page.DisplayAlert("提醒未开启", rex.Message, "知道了");
+                }
                 RefreshAll();
                 await Navigation.PopAsync();
             }

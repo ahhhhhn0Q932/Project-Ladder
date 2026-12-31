@@ -22,7 +22,13 @@ public class App : Application
         try
         {
             var dbPath = System.IO.Path.Combine(Microsoft.Maui.Storage.FileSystem.AppDataDirectory, "ladder.sqlite");
+            #if ANDROID
+            var ctx = Android.App.Application.Context;
+            var ladderApp = new LadderApp(dbPath, reminderScheduler: new Platforms.Android.AndroidReminderScheduler(ctx), notifier: new Platforms.Android.AndroidNotifier(ctx));
+            ladderApp.ReminderSync.RebuildAll();
+#else
             var ladderApp = new LadderApp(dbPath);
+#endif
             MainPage = new NavigationPage(new HomePage(ladderApp))
             {
                 BarTextColor = ThemeColors.Text(false),

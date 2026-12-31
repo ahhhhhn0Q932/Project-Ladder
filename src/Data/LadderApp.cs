@@ -25,6 +25,7 @@ public sealed class LadderApp : IDisposable
         DbBackup = new DbBackupService(Database, Clock);
         Reminders = reminderScheduler ?? new NullReminderScheduler();
         Notifier = notifier ?? new NullNotifier();
+        ReminderSync = new ReminderService(Repository, Clock, Reminders, Notifier);
     }
 
     public string DatabasePath => Database.DatabasePath;
@@ -47,6 +48,9 @@ public sealed class LadderApp : IDisposable
 
     /// <summary>平台通知呈现（未注入时为空实现）。</summary>
     public INotifier Notifier { get; }
+
+    /// <summary>提醒记录、平台闹钟与通知的统一协调入口。</summary>
+    public ReminderService ReminderSync { get; }
 
     public Group AddGroup(string name, string? color = null)
     {

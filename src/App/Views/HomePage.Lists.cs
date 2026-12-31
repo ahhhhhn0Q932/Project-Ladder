@@ -117,7 +117,12 @@ public partial class HomePage
         var id = row.Id;
         checkBtn.Clicked += (_, _) =>
         {
-            try { _tasksVm.ToggleDone(id); }
+            try
+            {
+                _tasksVm.ToggleDone(id);
+                // 完成或取消完成后，同步提醒表与系统闹钟（完成取消提醒，重新打开且仍在未来则重排）
+                _app.ReminderSync.SyncForTask(id);
+            }
             catch (PredecessorNotDoneException) { DisplayAlert("等待前置", "前置任务尚未完成。", "知道了"); }
             RebuildContent(_currentTab);
         };
@@ -161,6 +166,7 @@ public partial class HomePage
             if (ok)
             {
                 _tasksVm.MoveToTrash(id);
+                _app.ReminderSync.OnTaskDeleted(id);
                 LoadAll();
                 RebuildContent(TaskTab);
             }
@@ -214,7 +220,11 @@ public partial class HomePage
                 var doneBtn = MakeGhostButton("完成");
                 doneBtn.Clicked += (_, _) =>
                 {
-                    try { _quadrantVm.Complete(captured.Id); }
+                    try
+                    {
+                        _quadrantVm.Complete(captured.Id);
+                        _app.ReminderSync.OnTaskCompleted(captured.Id);
+                    }
                     catch (PredecessorNotDoneException) { DisplayAlert("等待前置", "前置任务尚未完成。", "知道了"); }
                     _quadrantVm.Load();
                     RebuildContent(QuadrantTab);

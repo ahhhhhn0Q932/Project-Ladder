@@ -23,9 +23,11 @@ public sealed class BootCompletedReceiver : BroadcastReceiver
             return;
         }
 
-        using var app = new ProjectLadder.Data.LadderApp(dbPath);
-        var pending = app.Repository.ListReminders().Where(r => r.Status == ReminderStatus.Pending).ToList();
-        new AndroidReminderScheduler(context).RebuildAll(pending);
+        var ctx = context.ApplicationContext ?? context;
+        using var app = new ProjectLadder.Data.LadderApp(dbPath,
+            reminderScheduler: new AndroidReminderScheduler(ctx),
+            notifier: new AndroidNotifier(ctx));
+        app.ReminderSync.RebuildAll();
     }
 }
 #endif

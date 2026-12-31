@@ -72,12 +72,29 @@ public sealed class AndroidReminderScheduler : IReminderScheduler
         var count = 0;
         foreach (var reminder in pendingReminders.Where(r => r.Status == ReminderStatus.Pending && r.TriggerAt > DateTimeOffset.UtcNow))
         {
-            var task = new TaskItem { Id = reminder.TaskId, Title = reminder.TaskId };
+            var task = LookupTask(reminder.TaskId);
             Schedule(reminder, task);
             count++;
         }
 
         return count;
+    }
+
+    private TaskItem LookupTask(string taskId)
+    {
+        try
+        {
+            var dbPath = System.IO.Path.Combine(Microsoft.Maui.Storage.FileSystem.AppDataDirectory, "ladder.sqlite");
+            if (!System.IO.File.Exists(dbPath)) return new TaskItem { Id = taskId, Title = "任务提醒" };
+            using var db = new ProjectLadder.Data.LadderDatabase(dbPath);
+            var repo = new ProjectLadder.Data.SqliteTaskRepository(db, new ProjectLadder.Core.SystemClock());
+            var found = repo.GetTask(taskId);
+            return found ?? new TaskItem { Id = taskId, Title = "任务提醒" };
+        }
+        catch
+        {
+            return new TaskItem { Id = taskId, Title = "任务提醒" };
+        }
     }
 
     private PendingIntent BuildAlarmIntent(Reminder reminder, TaskItem task)
