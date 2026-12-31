@@ -75,6 +75,24 @@ scripts/
 2. 点最新一次绿色 success 的 `build-and-test` 运行记录；
 3. 页面底部 **Artifacts** 下载 `project-ladder-android-apk.zip`，解压出 `.apk`，允许未知来源后安装。
 
+
+### 固定签名（以后可直接覆盖安装）
+
+当前云端构建默认用 Android Debug 签名（每台构建机随机生成，**每次签名不同，无法覆盖安装**）。
+配置固定发布签名后，每次构建都会用同一把密钥签名，手机可**直接覆盖更新**：
+
+1. 在电脑/ZeroTermux 生成密钥（只需一次，生成的文件不要放进 `/sdcard/github` 或提交到仓库）：
+   ```bash
+   bash scripts/gen-android-signing.sh
+   ```
+2. 按脚本输出的 4 项，在 GitHub 仓库 **Settings → Secrets and variables → Actions** 新建：
+   - `ANDROID_KEYSTORE_BASE64`（脚本打印的整行 base64）
+   - `ANDROID_KEYSTORE_PASSWORD`
+   - `ANDROID_KEY_ALIAS`
+   - `ANDROID_KEY_PASSWORD`（通常与 store 密码相同）
+3. 之后 push 到 `main` 的构建会自动还原密钥并用 `-p:AndroidKeyStore=true` 签名；未配置 secrets 时自动回退 Debug 签名（不影响构建）。
+4. **首次切换到固定签名后，手机上旧版（Debug 签名）需卸载一次**；之后再覆盖安装即可。
+
 ## 使用命令行原型
 
 ```bash
