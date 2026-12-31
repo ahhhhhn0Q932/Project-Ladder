@@ -60,9 +60,19 @@ public partial class HomePage : ContentPage
     protected override void OnAppearing()
     {
         base.OnAppearing();
-        IsLight = Application.Current?.UserAppTheme == AppTheme.Light;
+        IsLight = ResolveIsLight();
         ApplyThemeColors();
         RefreshAll();
+    }
+
+    private static bool ResolveIsLight()
+    {
+        var theme = Application.Current?.UserAppTheme ?? AppTheme.Unspecified;
+        if (theme == AppTheme.Unspecified)
+        {
+            theme = Application.Current?.PlatformAppTheme ?? AppTheme.Dark;
+        }
+        return theme == AppTheme.Light;
     }
 
     private void BuildShell()

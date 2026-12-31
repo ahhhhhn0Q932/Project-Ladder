@@ -129,6 +129,7 @@ public partial class HomePage
             Application.Current!.UserAppTheme = target;
             IsLight = target == AppTheme.Light;
             ApplyThemeColors();
+            StyleNavigation();
             RebuildContent(SettingsTab);
         };
         stack.Children.Add(themeBtn);

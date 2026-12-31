@@ -10,7 +10,12 @@ public partial class HomePage
     private void RebuildContent(string tab)
     {
         _contentArea.Clear();
-        if (tab != TaskTab) _body.Content = _scroll;
+        if (tab != TaskTab)
+        {
+            _body.Content = _scroll;
+            // 各页共用同一个 ScrollView：切页时回到顶部，避免沿用上一页滚动位置让设置页看起来空白。
+            _scroll.ScrollToAsync(0, 0, false);
+        }
         _headerTitle.Text = tab switch
         {
             TaskTab => "我的任务",
