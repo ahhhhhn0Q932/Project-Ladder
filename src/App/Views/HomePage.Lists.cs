@@ -50,6 +50,26 @@ public partial class HomePage
 
     private void RenderTasksTab()
     {
+        // 列表 / 日历 视图切换（阶段 2）
+        var toggleRow = new Grid
+        {
+            ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star) },
+            ColumnSpacing = 8,
+        };
+        var listTabBtn = MakeSegmentButton("列表", !_taskViewIsCalendar);
+        var calTabBtn = MakeSegmentButton("日历", _taskViewIsCalendar);
+        listTabBtn.Clicked += (_, _) => { if (_taskViewIsCalendar) { _taskViewIsCalendar = false; RebuildContent(TaskTab); } };
+        calTabBtn.Clicked += (_, _) => { if (!_taskViewIsCalendar) { _taskViewIsCalendar = true; RebuildContent(TaskTab); } };
+        toggleRow.Add(listTabBtn);
+        toggleRow.Add(calTabBtn, 1);
+        _contentArea.Children.Add(toggleRow);
+
+        if (_taskViewIsCalendar)
+        {
+            RenderCalendarView();
+            return;
+        }
+
         var panel = new Grid
         {
             RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star) },
