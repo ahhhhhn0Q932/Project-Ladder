@@ -30,7 +30,9 @@ public partial class HomePage
         };
 
         var stack = new VerticalStackLayout { Padding = new Thickness(16, 10, 16, 24), Spacing = 16 };
-        page.Content = new ScrollView { Content = stack };
+        var pageRoot = new Grid();
+        pageRoot.Children.Add(new ScrollView { Content = stack });
+        page.Content = pageRoot;
 
         // ---- 标题输入（顶部大输入框，MS ToDo 风格，无外框标签） ----
         var titleEntry = new Entry
@@ -106,7 +108,7 @@ public partial class HomePage
         };
         calendarBtn.Clicked += async (_, _) =>
         {
-            var picked = await PickDueDateAsync(dueAt, tz);
+            var picked = await PickDueDateAsync(dueAt, tz, pageRoot);
             if (picked is null) return;
             dueAt = picked;
             dueLabel.Text = FormatDateForEntry(dueAt, tz);
@@ -132,7 +134,7 @@ public partial class HomePage
         var dueTap = new TapGestureRecognizer();
         dueTap.Tapped += async (_, _) =>
         {
-            var picked = await PickDueDateAsync(dueAt, tz);
+            var picked = await PickDueDateAsync(dueAt, tz, pageRoot);
             if (picked is null) return;
             dueAt = picked;
             dueLabel.Text = FormatDateForEntry(dueAt, tz);
@@ -162,7 +164,7 @@ public partial class HomePage
         };
         remindBtn.Clicked += async (_, _) =>
         {
-            var picked = await PickDueDateAsync(remindAt, tz);
+            var picked = await PickDueDateAsync(remindAt, tz, pageRoot);
             if (picked is null) return;
             remindAt = picked;
             remindLabel.Text = FormatDateForEntry(remindAt, tz);
@@ -187,7 +189,7 @@ public partial class HomePage
         var remindTap = new TapGestureRecognizer();
         remindTap.Tapped += async (_, _) =>
         {
-            var picked = await PickDueDateAsync(remindAt, tz);
+            var picked = await PickDueDateAsync(remindAt, tz, pageRoot);
             if (picked is null) return;
             remindAt = picked;
             remindLabel.Text = FormatDateForEntry(remindAt, tz);
@@ -203,14 +205,60 @@ public partial class HomePage
 
         // ---- 类型/分组/笔记：折叠在“更多”里，默认简化 ----
         var typeIsNote = existing?.Type == TaskType.Note;
-        var groupEntry = new Entry
+        var selectedGroupId = existing?.GroupId;
+        Group? selectedGroup = selectedGroupId is null ? null
+            : _app.Tasks.ListGroups().FirstOrDefault(g => g.Id == selectedGroupId);
+        var groupLabel = new Label
         {
-            Text = GroupNameOf(existing?.GroupId),
-            Placeholder = "分组（留空表示无分组）",
-            PlaceholderColor = ThemeColors.Muted(IsLight),
-            TextColor = ThemeColors.Text(IsLight),
-            BackgroundColor = ThemeColors.Card(IsLight),
-            FontSize = 14, MinimumHeightRequest = 46,
+            Text = selectedGroup?.Name ?? "无分组",
+            FontSize = 14,
+            TextColor = selectedGroup is null ? ThemeColors.Muted(IsLight) : ThemeColors.Text(IsLight),
+            VerticalTextAlignment = TextAlignment.Center,
+        };
+        var groupPickerBtn = new Button
+        {
+            Text = "选择分组 ▾", FontSize = 13, BackgroundColor = Colors.Transparent,
+            TextColor = ThemeColors.AccentText(IsLight), HeightRequest = 44, Padding = new Thickness(8, 0),
+        };
+        var groupRow = new Grid
+        {
+            ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) },
+            ColumnSpacing = 6,
+        };
+        groupRow.Add(groupLabel);
+        groupRow.Add(groupPickerBtn, 1);
+        groupPickerBtn.Clicked += async (_, _) =>
+        {
+            UiKit.Pulse(groupPickerBtn);
+            var groups = _app.Tasks.ListGroups();
+            const string newGroupOption = "＋ 新建分组…";
+            const string noneOption = "无分组";
+            var options = new List<string> { noneOption, newGroupOption };
+            options.AddRange(groups.Select(g => g.Name));
+            var choice = await page.DisplayActionSheet("选择分组", "取消", null, options.ToArray());
+            if (choice is null or "取消") return;
+            if (choice == newGroupOption)
+            {
+                var name = await page.DisplayPromptAsync("新建分组", "输入分组名称", "创建", "取消", "工作 / 生活…");
+                if (string.IsNullOrWhiteSpace(name)) return;
+                try
+                {
+                    var created = _app.AddGroup(name.Trim());
+                    selectedGroup = created; selectedGroupId = created.Id;
+                    groupLabel.Text = created.Name;
+                    groupLabel.TextColor = ThemeColors.Text(IsLight);
+                }
+                catch (Exception ex) { await page.DisplayAlert("无法创建分组", ex.Message, "知道了"); }
+                return;
+            }
+            if (choice == noneOption) { selectedGroup = null; selectedGroupId = null; groupLabel.Text = "无分组"; groupLabel.TextColor = ThemeColors.Muted(IsLight); return; }
+            var chosen = _app.Tasks.ListGroups().FirstOrDefault(g => g.Name == choice);
+            if (chosen is not null)
+            {
+                selectedGroup = chosen; selectedGroupId = chosen.Id;
+                groupLabel.Text = chosen.Name;
+                groupLabel.TextColor = ThemeColors.Text(IsLight);
+            }
         };
         var notesEditor = new Editor
         {
@@ -251,7 +299,7 @@ public partial class HomePage
         typeCard.Content = typeRow;
         morePanel.Children.Add(typeCard);
         var groupCard = UiKit.GlassCard(ThemeColors.Card(IsLight), ThemeColors.GlassStroke(IsLight), IsLight, 16, 6);
-        groupCard.Content = groupEntry;
+        groupCard.Content = groupRow;
         morePanel.Children.Add(groupCard);
         var notesCard = UiKit.GlassCard(ThemeColors.Card(IsLight), ThemeColors.GlassStroke(IsLight), IsLight, 16, 6);
         notesCard.Content = notesEditor;
@@ -288,14 +336,8 @@ public partial class HomePage
                 task.DueAt = dueAt;
                 task.RemindAt = remindAt;
 
-                var groupName = (groupEntry.Text ?? string.Empty).Trim();
                 TaskValidator.ThrowIfInvalid(task);
-                task.GroupId = null;
-                if (!string.IsNullOrEmpty(groupName))
-                {
-                    var group = _app.Tasks.ListGroups().FirstOrDefault(g => g.Name == groupName) ?? _app.AddGroup(groupName);
-                    task.GroupId = group.Id;
-                }
+                task.GroupId = selectedGroupId;
 
                 if (isNew) _app.Tasks.Add(task);
                 else _app.Tasks.Update(task);

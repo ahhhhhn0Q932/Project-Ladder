@@ -7,7 +7,7 @@ namespace ProjectLadder.App.Views;
 /// <summary>自绘月历 + 时间选择弹层（替代手输日期，参考 MS ToDo 的日期选择体验）。</summary>
 public partial class HomePage
 {
-    private Task<DateTimeOffset?> PickDueDateAsync(DateTimeOffset? current, string tz)
+    private Task<DateTimeOffset?> PickDueDateAsync(DateTimeOffset? current, string tz, VisualElement host)
     {
         var tcs = new TaskCompletionSource<DateTimeOffset?>();
         var zone = TimeUtil.ResolveZone(tz);
@@ -187,14 +187,16 @@ public partial class HomePage
         root.Children.Add(actions);
 
         card.Content = root;
-        _page.Children.Add(overlay);
+        // 挂到调用方传入的宿主页面（编辑页）上，避免弹层被压在主页下面、退出编辑页才显现。
+        if (host is Layout layout) layout.Children.Add(overlay);
+        else if (host is ContentPage hostPage) { /* ContentPage 的根容器由调用方传入 Layout */ }
         UiKit.Fade(overlay, 0, 0);
         UiKit.SlideUp(card);
         UiKit.Fade(overlay, 1, 180);
 
         void Close()
         {
-            _page.Children.Remove(overlay);
+            if (overlay.Parent is Layout parentLayout) parentLayout.Children.Remove(overlay);
         }
 
         return tcs.Task;

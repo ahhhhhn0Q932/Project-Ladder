@@ -131,7 +131,22 @@ public partial class HomePage
             chips.Add((option, chip));
             filters.Children.Add(chip);
         }
-        panel.Add(new ScrollView { Content = filters, Orientation = ScrollOrientation.Horizontal }, 0, 1);
+        var manageBtn = MakeGhostButton("分组 ⚙");
+        manageBtn.CornerRadius = 18;
+        manageBtn.FontSize = 12;
+        manageBtn.Clicked += async (_, _) =>
+        {
+            UiKit.Pulse(manageBtn);
+            await ShowGroupManagerAsync();
+        };
+        var filterRow = new Grid
+        {
+            ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) },
+            ColumnSpacing = 6,
+        };
+        filterRow.Add(new ScrollView { Content = filters, Orientation = ScrollOrientation.Horizontal });
+        filterRow.Add(manageBtn, 1);
+        panel.Add(filterRow, 0, 1);
         panel.Add(list, 0, 2);
         UpdateFilters();
         UpdateResults();
