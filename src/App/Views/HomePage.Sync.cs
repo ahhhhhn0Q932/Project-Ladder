@@ -175,6 +175,11 @@ public partial class HomePage
         stack.Children.Add(btnGrid);
         stack.Children.Add(statusLabel);
 
+        // 新增内容动画适配：页面推入后区块依次淡入上移
+        UiKit.FadeSlideIn(tutBtn, 0);
+        UiKit.FadeSlideIn(chanCard, 50);
+        UiKit.FadeSlideIn(btnGrid, 120);
+        UiKit.FadeSlideIn(statusLabel, 170);
         await Navigation.PushAsync(page);
     }
 
@@ -233,13 +238,13 @@ public partial class HomePage
         }, 0, 1);
 
         var closeBtn = MakePrimaryButton("关闭教程");
-        closeBtn.Clicked += (_, _) => _page.Children.Remove(overlay);
+        closeBtn.Clicked += (_, _) => DismissPageOverlay(overlay);
         inner.Add(closeBtn, 0, 2);
 
         panel.Content = inner;
         overlay.Children.Add(panel);
-        _page.Children.Add(overlay);
-        UiKit.Fade(overlay, 0, 0);
+        overlay.Opacity = 0;
+        PresentPageOverlay(overlay, fadeIn: false);
         UiKit.Fade(overlay, 1, 160);
         await Task.CompletedTask;
     }

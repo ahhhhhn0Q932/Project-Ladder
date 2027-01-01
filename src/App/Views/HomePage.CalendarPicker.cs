@@ -190,14 +190,14 @@ public partial class HomePage
 
         card.Content = root;
         // 统一挂主页根容器 _page（覆盖层在视觉树最上层，直接可见），确保整页浮层居中。
-        _page.Children.Add(overlay);
-        UiKit.Fade(overlay, 0, 0);
+        overlay.Opacity = 0;
+        PresentPageOverlay(overlay, fadeIn: false);
         UiKit.SlideUp(card);
         UiKit.Fade(overlay, 1, 180);
 
         void Close()
         {
-            if (overlay.Parent is Layout parentLayout) parentLayout.Children.Remove(overlay);
+            DismissPageOverlay(overlay);
         }
 
         return tcs.Task;

@@ -81,8 +81,10 @@ public partial class HomePage
             int idx = root.Children.IndexOf(_calendarGrid);
             _calendarGrid = BuildCalendarGrid();
             if (idx >= 0) root.Children[idx] = _calendarGrid;
+            UiKit.FadeSlideIn(_calendarGrid, 0, fromTop: delta < 0);
         }
         FillCalendarDayPanel(_calendarDayPanel);
+        AnimateCalendarDayContent();
     }
 
     private Grid BuildCalendarGrid()
@@ -147,8 +149,10 @@ public partial class HomePage
             };
             var capturedDate = date;
             var tap = new TapGestureRecognizer();
-            tap.Tapped += (_, _) =>
+            tap.Tapped += async (_, _) =>
             {
+                // 选中格先做一个轻微弹性缩放
+                _ = AnimateTapCellAsync(cellBorder);
                 _calendarSelected = capturedDate;
                 RefreshCalendarSelection(); // 只更新网格选中态与下方列表，不整页重建
             };
@@ -237,8 +241,31 @@ public partial class HomePage
     {
         if (_calendarDayPanel?.Parent is not VerticalStackLayout root) return;
         FillCalendarDayPanel(_calendarDayPanel);
+        AnimateCalendarDayContent();
         int idx = root.Children.IndexOf(_calendarGrid);
         _calendarGrid = BuildCalendarGrid();
         if (idx >= 0) root.Children[idx] = _calendarGrid;
+    }
+
+    private static async Task AnimateTapCellAsync(View cell)
+    {
+        try
+        {
+            await cell.ScaleTo(1.14, 90, Easing.CubicOut);
+            await cell.ScaleTo(1.0, 140, Easing.CubicOut);
+        }
+        catch { }
+    }
+
+    private void AnimateCalendarDayContent()
+    {
+        if (_calendarDayPanel is null) return;
+        int delay = 0;
+        foreach (var child in _calendarDayPanel.Children.OfType<VisualElement>())
+        {
+            UiKit.FadeSlideIn(child, delay);
+            delay += 35;
+            if (delay > 180) break;
+        }
     }
 }

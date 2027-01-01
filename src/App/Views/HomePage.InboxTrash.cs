@@ -227,11 +227,14 @@ public partial class HomePage
         var syncBtn = MakePrimaryButton("☁ 云同步设置（坚果云 / GitHub）");
         syncBtn.Clicked += async (_, _) =>
         {
-            UiKit.Pulse(syncBtn);
-            await OpenSyncSettingsAsync();
+            await SafeUiAsync(async () =>
+            {
+                UiKit.Pulse(syncBtn);
+                await OpenSyncSettingsAsync();
+            }, "打开云同步设置");
         };
         var syncTutBtn = MakeGhostButton("查看云同步配置教程");
-        syncTutBtn.Clicked += async (_, _) => { await ShowTutorialAsync(this); };
+        syncTutBtn.Clicked += async (_, _) => { await SafeUiAsync(async () => { await ShowTutorialAsync(this); }, "打开教程"); };
         Section("云同步", syncBtn, syncTutBtn);
 
         Section("备份与恢复", exportBtn, importBtn, dbBackupBtn);
@@ -331,7 +334,7 @@ public partial class HomePage
 
         overlay.Children.Add(drawer);
         _inboxOverlay = overlay;
-        _page.Children.Add(overlay);
+        PresentPageOverlay(overlay);
         UiKit.Fade(backdrop, 0, 0);
         UiKit.Fade(backdrop, 1, 180);
         UiKit.SlideUp(drawer, 240);
@@ -341,7 +344,7 @@ public partial class HomePage
     private void CloseInboxDrawer()
     {
         if (_inboxOverlay is null) return;
-        _root.Children.Remove(_inboxOverlay);
+        DismissPageOverlay(_inboxOverlay);
         _inboxOverlay = null;
         _inboxVm.CloseDrawer();
         RefreshAll();

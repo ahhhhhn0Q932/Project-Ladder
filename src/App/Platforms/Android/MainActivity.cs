@@ -19,6 +19,11 @@ public class MainActivity : MauiAppCompatActivity
             }
             catch { }
             args.Handled = true;
+            try
+            {
+                Android.Widget.Toast.MakeText(this, "遇到未处理异常：" + args.Exception?.Message, Android.Widget.ToastLength.Long)?.Show();
+            }
+            catch { }
         };
         base.OnCreate(savedInstanceState);
     }
