@@ -59,10 +59,12 @@
 	<ItemGroup>
 		<ProjectReference Include="..\Core\ProjectLadder.Core.csproj" />
 		<ProjectReference Include="..\Data\ProjectLadder.Data.csproj" />
+		<ProjectReference Include="..\Sync\ProjectLadder.Sync.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>
 		<PackageReference Include="Microsoft.Maui.Controls" Version="8.0.100" />
+		<PackageReference Include="Markdig" Version="0.38.0" />
 		<PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="8.0.1" />
 	</ItemGroup>
 

@@ -9,6 +9,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ProjectLadder.Core", "src\C
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ProjectLadder.Data", "src\Data\ProjectLadder.Data.csproj", "{4AAB288C-0348-4608-9A23-2005AE5F141F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ProjectLadder.Sync", "src\Sync\ProjectLadder.Sync.csproj", "{F59454EB-9002-44D4-91A3-FCEF75AF8C38}"
+EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{FC1B7A1B-D5CD-48D2-9E98-A5B718F52F22}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ProjectLadder.Core.Tests", "tests\Core.Tests\ProjectLadder.Core.Tests.csproj", "{B772300F-55B1-477C-AFB8-1E080ED166FE}"

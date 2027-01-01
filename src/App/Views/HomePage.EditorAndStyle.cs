@@ -57,7 +57,8 @@ public partial class HomePage
             iv.BackgroundColor = Colors.Transparent;
         }
         input.BackgroundColor = Colors.Transparent;
-        var card = UiKit.GlassCard(ThemeColors.CardStrong(IsLight), ThemeColors.GlassStroke(IsLight), IsLight, radius, 0);
+        var solid = IsLight ? Color.FromArgb("#F4F6F5") : Color.FromArgb("#23292F");
+        var card = UiKit.GlassCard(solid, ThemeColors.Border(IsLight), IsLight, radius, 0);
         card.Padding = new Thickness(horizontal + 10, vertical, horizontal, vertical);
         card.Content = input;
         return card;

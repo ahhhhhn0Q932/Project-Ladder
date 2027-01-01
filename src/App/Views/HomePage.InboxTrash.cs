@@ -223,6 +223,17 @@ public partial class HomePage
             }
             catch (Exception ex) { await DisplayAlert("备份失败", ex.Message, "知道了"); }
         };
+        // 云同步入口（设置层级：外观 → 提醒 → 云同步 → 备份恢复 → 回收站 → 关于）
+        var syncBtn = MakePrimaryButton("☁ 云同步设置（坚果云 / GitHub）");
+        syncBtn.Clicked += async (_, _) =>
+        {
+            UiKit.Pulse(syncBtn);
+            await OpenSyncSettingsAsync();
+        };
+        var syncTutBtn = MakeGhostButton("查看云同步配置教程");
+        syncTutBtn.Clicked += async (_, _) => { await ShowTutorialAsync(this); };
+        Section("云同步", syncBtn, syncTutBtn);
+
         Section("备份与恢复", exportBtn, importBtn, dbBackupBtn);
 
         // 回收站清理
@@ -262,6 +273,7 @@ public partial class HomePage
         var drawerFill = IsLight ? Color.FromArgb("#FFFFFF") : Color.FromArgb("#1B1F24");
         var drawer = UiKit.GlassCard(drawerFill, ThemeColors.Border(IsLight), IsLight, 22, 18);
         drawer.VerticalOptions = LayoutOptions.End;
+        drawer.HorizontalOptions = LayoutOptions.Fill;
         // 软键盘弹出/小屏（如 360dp 宽）时限制抽屉最大高度，让内部 ScrollView 生效，避免保存按钮被顶出屏幕。
         var screenHeightDp = Microsoft.Maui.Devices.DeviceDisplay.MainDisplayInfo.Height
             / Math.Max(1, Microsoft.Maui.Devices.DeviceDisplay.MainDisplayInfo.Density);
@@ -318,9 +330,8 @@ public partial class HomePage
         inner.Children.Add(actions);
 
         overlay.Children.Add(drawer);
-        Grid.SetRowSpan(overlay, 3);
         _inboxOverlay = overlay;
-        _root.Children.Add(overlay);
+        _page.Children.Add(overlay);
         UiKit.Fade(backdrop, 0, 0);
         UiKit.Fade(backdrop, 1, 180);
         UiKit.SlideUp(drawer, 240);

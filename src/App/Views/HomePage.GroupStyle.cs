@@ -104,7 +104,7 @@ public partial class HomePage
         stack.Children.Add(actions);
 
         card.Content = stack;
-        (host ?? _page).Children.Add(overlay);
+        _page.Children.Add(overlay);
         UiKit.Fade(overlay, 0, 0);
         UiKit.SlideUp(card);
         UiKit.Fade(overlay, 1, 160);

@@ -189,9 +189,8 @@ public partial class HomePage
         root.Children.Add(actions);
 
         card.Content = root;
-        // 挂到调用方传入的宿主页面（编辑页）上，避免弹层被压在主页下面、退出编辑页才显现。
-        if (host is Layout layout) layout.Children.Add(overlay);
-        else if (host is ContentPage hostPage) { /* ContentPage 的根容器由调用方传入 Layout */ }
+        // 统一挂主页根容器 _page（覆盖层在视觉树最上层，直接可见），确保整页浮层居中。
+        _page.Children.Add(overlay);
         UiKit.Fade(overlay, 0, 0);
         UiKit.SlideUp(card);
         UiKit.Fade(overlay, 1, 180);

@@ -5,5 +5,7 @@
   <Assembly FullName="SQLitePCLRaw.provider.e_sqlite3" Preserve="all" />
   <Assembly FullName="ProjectLadder.Core" Preserve="all" />
   <Assembly FullName="ProjectLadder.Data" Preserve="all" />
+  <Assembly FullName="ProjectLadder.Sync" Preserve="all" />
+  <Assembly FullName="Markdig" Preserve="all" />
   <Assembly FullName="System.Text.Json" Preserve="all" />
 </Linker>

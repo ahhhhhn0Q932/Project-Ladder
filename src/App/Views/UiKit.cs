@@ -9,7 +9,7 @@ public static class UiKit
 {
     /// <summary>圆角玻璃卡片外观：半透明填充 + 渐变高光描边 + 柔和投影。</summary>
     public static Border GlassCard(Color fill, Color stroke, bool light, double radius = 18, double padding = 14,
-        bool elevated = false)
+        bool elevated = false, View? content = null)
     {
         return new Border
         {
@@ -19,6 +19,7 @@ public static class UiKit
             StrokeThickness = 1,
             Padding = new Thickness(padding),
             Shadow = GlassShadow(light, elevated),
+            Content = content,
         };
     }
 

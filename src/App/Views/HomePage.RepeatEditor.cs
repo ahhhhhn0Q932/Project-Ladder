@@ -169,14 +169,14 @@ public partial class HomePage
         stack.Children.Add(actions);
 
         card.Content = stack;
-        host.Children.Add(overlay);
+        _page.Children.Add(overlay);
         UiKit.Fade(overlay, 0, 0);
         UiKit.SlideUp(card);
         UiKit.Fade(overlay, 1, 160);
 
         void Close()
         {
-            if (overlay.Parent is Layout li) li.Children.Remove(overlay);
+            _page.Children.Remove(overlay);
         }
         return tcs.Task;
     }
