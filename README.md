@@ -156,3 +156,8 @@ dotnet ladder.dll restore-db /tmp/backup.sqlite --yes
 4. Windows 最低版本（当前 Win10 1809+ / 10.0.17763）。
 5. 是否允许 AI 接口写入（默认只读，写入需令牌与 scope）。
 6. 依赖链是否必须硬阻止完成（当前默认抛 `PredecessorNotDoneException`，可 `--force` 强制完成）。
+
+## License / 许可证
+
+本项目自加入 LICENSE 起按 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) 授权（SPDX: `LicenseRef-MITNC-1.0`）。
+普通个人与第三方工具正常使用不受限；Anthropic（Claude 的开发公司）及其关联方/系统不获得使用、抓取或训练本作品的权利。
